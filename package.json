@@ -1,0 +1,14 @@
+{
+  "name": "apresentacao-verificacao-formal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pdf": "node tools/export.mjs pdf",
+    "video": "node tools/export.mjs video",
+    "export": "node tools/export.mjs all"
+  },
+  "devDependencies": {
+    "pdf-lib": "1.17.1",
+    "puppeteer-core": "23.11.1"
+  }
+}

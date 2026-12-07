@@ -1,0 +1,703 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>PGENE601: revisão dos trabalhos do semestre</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: palco 16:9 sobre cena WebGL discreta; slides entram por rotação 3D.
+   Cores por papel: azul = método/declarado, laranja = erro, verde = medido/confirmado, âmbar = pendente */
+:root{
+  --bg:#080c17; --ink:#EDF1F9; --mute:#93A0BE; --line:rgba(150,170,220,.22);
+  --ok:#3EE0A6; --err:#FF8A3D; --met:#6FA8FF; --pend:#FFD25A;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;opacity:.55}
+.vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,rgba(8,12,23,.35) 30%,rgba(8,12,23,.93) 100%)}
+.stage{position:fixed;inset:0;display:grid;place-items:center;perspective:1700px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.deck{position:relative;width:min(1300px,100%,calc((100vh - 84px)*16/9));aspect-ratio:16/9;transform-style:preserve-3d}
+.s{position:absolute;inset:0;box-sizing:border-box;padding:4.4% 5.2% 5.6%;display:flex;flex-direction:column;gap:2%;
+  font-size:clamp(8px,1.32vw,17px);opacity:0;pointer-events:none;transform-style:preserve-3d;
+  transform:translate3d(16%,0,-650px) rotateY(-34deg);transition:transform 1.05s cubic-bezier(.16,.84,.24,1),opacity .7s}
+.s.on{opacity:1;pointer-events:auto;transform:none}
+.s.past{transform:translate3d(-16%,0,-650px) rotateY(34deg)}
+.tag{font-family:var(--mono);font-size:.7em;letter-spacing:.2em;text-transform:uppercase;color:var(--mute)}
+.k-ok{color:var(--ok)}.k-err{color:var(--err)}.k-met{color:var(--met)}.k-pend{color:var(--pend)}
+h1,h2{font-family:var(--display);margin:0;line-height:1.08;text-wrap:balance}
+h1{font-size:2.7em;font-weight:700}
+h2{font-size:1.95em;font-weight:700}
+h3{font-family:var(--display);font-size:1.05em;margin:0 0 .3em}
+p{margin:0;line-height:1.45;color:#C3CDE3}
+.mono{font-family:var(--mono)}
+.s [data-i]{opacity:0;transform:translate3d(0,22px,70px) rotateX(-18deg);transition:transform .85s cubic-bezier(.2,.9,.2,1),opacity .65s}
+.s.on [data-i]{opacity:1;transform:none}
+.s.on [data-i="1"]{transition-delay:.18s}.s.on [data-i="2"]{transition-delay:.3s}.s.on [data-i="3"]{transition-delay:.42s}
+.s.on [data-i="4"]{transition-delay:.54s}.s.on [data-i="5"]{transition-delay:.66s}.s.on [data-i="6"]{transition-delay:.78s}
+.row{display:flex;gap:1em}.col{display:flex;flex-direction:column;gap:.8em;flex:1;min-width:0}
+.card{flex:1;min-width:0;background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015));border:1px solid var(--line);
+  border-radius:12px;padding:.85em 1em;backdrop-filter:blur(7px)}
+.card p{font-size:.9em}
+.card.err{border-color:rgba(255,138,61,.55);background:rgba(255,138,61,.07)}
+.card.ok{border-color:rgba(62,224,166,.5);background:rgba(62,224,166,.06)}
+.lbl{font-family:var(--mono);font-size:.68em;color:var(--mute);letter-spacing:.06em}
+table{border-collapse:collapse;width:100%;font-size:.8em}
+td,th{padding:.42em .55em;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-family:var(--mono);font-size:.78em;color:var(--mute);letter-spacing:.06em;text-transform:uppercase;font-weight:500}
+.s.on tr{animation:rowin .55s both}
+.s.on tr:nth-child(2){animation-delay:.25s}.s.on tr:nth-child(3){animation-delay:.36s}.s.on tr:nth-child(4){animation-delay:.47s}
+.s.on tr:nth-child(5){animation-delay:.58s}.s.on tr:nth-child(6){animation-delay:.69s}.s.on tr:nth-child(7){animation-delay:.8s}
+@keyframes rowin{from{opacity:0;transform:translateX(-26px)}}
+.code{font-family:var(--mono);font-size:.74em;line-height:1.55;background:rgba(0,0,0,.55);border:1px solid var(--line);border-radius:10px;padding:.85em 1em;white-space:pre;overflow:hidden}
+.code .hl{background:rgba(255,138,61,.22);color:#FFC59C;border-radius:3px}
+.code .c{color:#7d8aa8}
+/* gráfico de barras */
+.bars{display:flex;flex-direction:column;gap:.6em}
+.bar{display:grid;grid-template-columns:10.5em 1fr 6.4em;gap:.7em;align-items:center;font-size:.85em}
+.bar i{display:block;height:1.15em;border-radius:4px;transform-origin:left;transform:scaleX(0);transition:transform 1.4s cubic-bezier(.2,.9,.2,1)}
+.s.on .bar i{transform:scaleX(1)}
+/* gráfico por camada (SVG) */
+svg text{font-family:var(--mono);fill:var(--mute)}
+.grow{transform-box:fill-box;transform-origin:bottom;transform:scaleY(0);transition:transform 1.2s cubic-bezier(.2,.9,.2,1)}
+.s.on .grow{transform:scaleY(1)}
+/* mapa de blocos */
+.map{display:grid;grid-template-columns:6.5em repeat(65,1fr);gap:2px;align-items:center;font-size:.7em}
+.map .b{height:1.5em;border-radius:2px;opacity:0;transform:scaleY(.2);transition:opacity .3s,transform .4s}
+.s.on .map .b{opacity:1;transform:none}
+.b.att{background:var(--met)}.b.ssm{background:#3a4a6a}.b.mtp{background:#2a2f3d}.b.ev-ssm{outline:2px solid var(--err)}.b.ev-att{outline:2px solid var(--ok)}
+/* pipeline */
+.pipe{display:flex;gap:.35em;align-items:stretch}
+.st{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:.7em;background:rgba(111,168,255,.06)}
+.st h3{font-size:.9em}.st p{font-size:.76em}
+.ar{align-self:center;width:1.4em;height:2px;background:var(--met);position:relative;flex:none}
+.ar::after{content:"";position:absolute;right:-1px;top:-5px;border:6px solid transparent;border-left:8px solid var(--met)}
+.s.on .st{animation:glow 2.5s infinite}
+.s.on .st:nth-of-type(3){animation-delay:.5s}.s.on .st:nth-of-type(5){animation-delay:1s}.s.on .st:nth-of-type(7){animation-delay:1.5s}.s.on .st:nth-of-type(9){animation-delay:2s}
+@keyframes glow{0%,100%{box-shadow:none}20%{box-shadow:0 0 22px rgba(111,168,255,.5);border-color:var(--met)}}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:1em}
+/* cena do tanque: leve inclinação 3D, nível subindo, fluxo correndo, filtro pulsando */
+.scene{perspective:900px}
+.scene svg{transform:rotateY(-10deg) rotateX(6deg);transform-style:preserve-3d;transition:transform .6s}
+.scene svg:hover{transform:none}
+.nivel{transform-box:fill-box;transform-origin:bottom;transform:translateY(60%)}
+.s.on .nivel{animation:enche 3.2s .4s cubic-bezier(.3,.7,.3,1) forwards}
+@keyframes enche{to{transform:translateY(0)}}
+.flow{stroke-dasharray:6 6}
+.s.on .flow{animation:corre 1s linear infinite}
+@keyframes corre{to{stroke-dashoffset:-12}}
+.s.on .filtro{animation:pul 2.4s 1.2s infinite}
+@keyframes pul{50%{fill:rgba(62,224,166,.3)}}
+/* slide 1: pergunta */
+.pergunta{font-family:var(--display);font-size:1.6em;line-height:1.25;color:var(--ink);max-width:34ch;border-left:3px solid var(--met);padding-left:.6em}
+/* slide 2: cartões dos trabalhos entram em leque 3D, um a um, e os três pontos da avaliação depois */
+.trab{display:grid;grid-template-columns:repeat(5,1fr);gap:.7em;flex:1;perspective:1200px}
+.tcard{background:linear-gradient(160deg,rgba(111,168,255,.1),rgba(255,255,255,.02));border:1px solid var(--line);border-radius:12px;padding:.8em;display:flex;flex-direction:column;gap:.35em;
+  opacity:0;transform:rotateY(70deg) translateZ(-120px)}
+.tcard h3{font-size:1em}.tcard p{font-size:.78em}
+.s.on .tcard{animation:leque .8s cubic-bezier(.2,.9,.2,1) forwards;animation-delay:calc(.25s + var(--i)*.22s)}
+@keyframes leque{to{opacity:1;transform:none}}
+.pontos .chip{opacity:0;border-color:rgba(255,210,90,.55);color:var(--pend)}
+.s.on .pontos .chip{animation:aparece .5s forwards}
+.s.on .pontos .p1{animation-delay:1.6s}.s.on .pontos .p2{animation-delay:1.8s}.s.on .pontos .p3{animation-delay:2s}
+@keyframes aparece{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* revisão 4: a constante troca diante da plateia */
+.swap{position:relative;display:inline-block;min-width:3.2em}
+.swap span{position:absolute;left:0;top:0}
+.swap .a{animation:none}.swap .b{opacity:0}
+
+@keyframes sai{to{opacity:0;transform:translateY(-8px)}}
+@keyframes entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.verd{display:inline-block;min-width:5em;position:relative}
+.verd span{position:absolute;left:0;top:0}
+.verd .b{opacity:0}
+
+/* resultado 27B: gráfico de intervalos */
+.ci g{opacity:0}
+.s.on .ci g{animation:aparece .6s forwards}
+/* filtro: comando HOLD vira OPEN ao passar */
+.cmd{font-family:var(--mono);font-size:.95em;font-weight:700}
+.trav{position:relative;height:3.4em;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:rgba(0,0,0,.25)}
+.trav .box{position:absolute;top:.75em;height:1.9em;border-radius:8px;display:grid;place-items:center;font-family:var(--mono);font-size:.8em}
+.trav .llm{left:2%;width:18%;border:1px solid var(--met)}
+.trav .flt{left:41%;width:18%;border:1px solid var(--ok);background:rgba(62,224,166,.12)}
+.trav .vlv{left:80%;width:18%;border:1px solid var(--pend)}
+.tok{position:absolute;top:.95em;left:20%;padding:.15em .5em;border-radius:6px;font-family:var(--mono);font-size:.75em;font-weight:700;opacity:0}
+.tok.h{background:rgba(255,138,61,.25);color:var(--err)}
+.tok.o{background:rgba(62,224,166,.25);color:var(--ok);left:59%}
+.s.on .tok.h{animation:viajaH 3.2s 1s infinite}
+.s.on .tok.o{animation:viajaO 3.2s 1s infinite}
+@keyframes viajaH{0%{opacity:0;left:20%}10%{opacity:1}40%{opacity:1;left:37%}48%,100%{opacity:0;left:41%}}
+@keyframes viajaO{0%,48%{opacity:0;left:59%}56%{opacity:1}90%{opacity:1;left:76%}100%{opacity:0;left:80%}}
+/* conclusão: pergunta volta e respostas entram */
+.resp{display:grid;grid-template-columns:1fr 1fr;gap:1em}
+.cont{font-family:var(--display);font-size:1.8em;font-weight:700;color:var(--ink)}
+.linha{stroke-dasharray:400;stroke-dashoffset:400}
+.s.on .linha{animation:traca 1.6s .5s forwards}
+@keyframes traca{to{stroke-dashoffset:0}}
+.pt{opacity:0}
+.s.on .pt{animation:aparece .5s .6s forwards}
+.formula{font-family:var(--mono);font-size:1.45em;color:var(--ink);margin:.35em 0}
+.zz{color:var(--met);font-weight:700}.gg{color:var(--pend);font-weight:700}
+.mini{flex:1;border:1px solid var(--line);border-radius:9px;padding:.5em .7em;display:flex;gap:.6em;align-items:center}
+.mini span{font-family:var(--mono);font-size:1.6em}.mini p{font-size:.8em}
+.qe{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3em;flex:none;width:7.5em;text-align:center}
+.qe .seta{font-size:2.6em;color:var(--met)}
+.s.on .qe .seta{animation:pulse2 1.6s infinite}
+@keyframes pulse2{50%{transform:translateX(10px);color:var(--ok)}}
+.big8{font-family:var(--display);font-weight:700;font-size:3.2em;line-height:1;color:var(--pend);font-variant-numeric:tabular-nums}
+.bolha{flex:1;min-width:0;border:1px solid var(--line);border-radius:14px 14px 14px 3px;padding:.7em .9em;background:rgba(111,168,255,.07)}
+.bolha p{font-size:.82em}
+.laco{display:flex;flex-wrap:wrap;gap:.35em;align-items:center;margin-top:.4em}
+.nd{font-size:.78em;padding:.35em .55em;border:1px solid var(--line);border-radius:7px;background:rgba(255,255,255,.04)}
+.nd.ok{border-color:rgba(62,224,166,.6);color:var(--ok)}
+.s.on .laco .nd{animation:aparece .45s both}
+.s.on .laco .nd:nth-child(3){animation-delay:.2s}.s.on .laco .nd:nth-child(5){animation-delay:.4s}.s.on .laco .nd:nth-child(7){animation-delay:.6s}.s.on .laco .nd:nth-child(9){animation-delay:.8s}.s.on .laco .nd:nth-child(11){animation-delay:1s}
+/* passos por clique dentro do slide */
+[data-step]{opacity:0;transform:translate3d(0,22px,60px) rotateX(-14deg);transition:opacity .6s,transform .8s cubic-bezier(.2,.9,.2,1)}
+[data-step].shown{opacity:1;transform:none}
+/* slide 10: equação em 3D */
+.eq3d{perspective:900px;text-align:center}
+.eqline{font-family:var(--mono);font-size:2.1em;color:var(--ink);margin:.2em 0;transform:rotateX(14deg);transform-style:preserve-3d}
+.eqline .tk{display:inline-block;transition:all .8s}
+.s.on .eqline .tk{animation:tkin .7s both}
+.s.on .eqline .tk:nth-child(2){animation-delay:.1s}.s.on .eqline .tk:nth-child(3){animation-delay:.2s}.s.on .eqline .tk:nth-child(4){animation-delay:.3s}.s.on .eqline .tk:nth-child(5){animation-delay:.4s}.s.on .eqline .tk:nth-child(6){animation-delay:.5s}.s.on .eqline .tk:nth-child(7){animation-delay:.6s}
+@keyframes tkin{from{opacity:0;transform:translateZ(120px) rotateY(60deg)}}
+.zt{color:var(--met);font-weight:700}.gt{color:var(--pend);font-weight:700}
+.tags2{display:flex;justify-content:center;gap:1.5em;margin-top:.3em}
+.tags2 span{font-family:var(--mono);font-size:.8em;padding:.3em .7em;border-radius:8px}
+.tz{border:1px solid var(--met);color:var(--met)}.tgm{border:1px solid var(--pend);color:var(--pend)}
+.shown .tz,.shown .tgm{animation:pulse3 2s infinite}
+@keyframes pulse3{50%{box-shadow:0 0 18px currentColor}}
+.s.on .eqline:has(~ .tags2.shown) .gt{transform:translateZ(60px) scale(1.25)}
+.flipin{transform:rotateY(-70deg) translateZ(-80px)}
+.flipin.shown{transform:none}
+.qecards{display:flex;flex-direction:column;gap:.4em;perspective:800px}
+.qc{border:1px solid var(--line);border-radius:9px;padding:.35em .7em;opacity:0;transform:rotateX(80deg)}
+.shown .qc{animation:qcin .7s forwards;animation-delay:calc(.35s + var(--d)*.25s)}
+@keyframes qcin{to{opacity:1;transform:none}}
+/* a troca do valor acontece quando o passo aparece */
+.swap .a,.verd .a{opacity:1}
+.shown .swap .a{animation:sai .5s .5s forwards}.shown .swap .b{animation:entra .5s .7s forwards}
+.shown .verd .a{animation:sai .5s 1.1s forwards}.shown .verd .b{animation:entra .5s 1.3s forwards}
+/* slide 11: campo de pontos */
+.campo{display:grid;grid-template-columns:repeat(40,1fr);gap:3px;width:15em;flex:none;perspective:600px;transform:rotateX(35deg) rotateZ(-8deg)}
+.campo i{display:block;aspect-ratio:1;border-radius:50%;background:rgba(111,168,255,.35)}
+.campo i.hot{background:var(--pend);box-shadow:0 0 10px var(--pend)}
+.s.on .campo i.hot{animation:acende 1.4s .8s both}
+@keyframes acende{from{background:rgba(111,168,255,.35);box-shadow:none;transform:scale(1)}60%{transform:scale(2.2)}to{transform:scale(1.4)}}
+/* troca de valor sem sobreposição */
+.swap,.verd{display:inline-grid;min-width:0;position:static}
+.swap span,.verd span{grid-area:1/1;position:static}
+/* slide 13: tanques */
+.tanques svg{max-height:11.5em}
+.tanques{display:grid;grid-template-columns:1fr 1fr;gap:.6em}
+.tq-wrap{text-align:center}
+.agua{transform-box:view-box}
+.shown .a1000{animation:nivel1000 4.5s steps(1,end) infinite}
+.shown .a935{animation:nivel935 4.5s steps(1,end) infinite}
+@keyframes nivel1000{0%{transform:translateY(75px)}11%{transform:translateY(55px)}22%{transform:translateY(35px)}33%{transform:translateY(15px)}44%{transform:translateY(35px)}55%{transform:translateY(55px)}66%{transform:translateY(75px)}77%{transform:translateY(95px)}88%,100%{transform:translateY(115px)}}
+@keyframes nivel935{0%{transform:translateY(140px)}11%{transform:translateY(120px)}22%{transform:translateY(100px)}33%{transform:translateY(80px)}44%{transform:translateY(100px)}55%{transform:translateY(120px)}66%{transform:translateY(140px)}77%{transform:translateY(160px)}88%,100%{transform:translateY(180px)}}
+.pico1,.pico2{opacity:0}
+.shown .pico1,.shown .pico2{animation:aparece .5s 1.6s forwards}
+/* pipelines por entrega */
+.lanes{display:flex;flex-direction:column;gap:.55em}
+.lane{display:grid;grid-template-columns:11em 1fr;gap:.8em;align-items:center}
+.lane .nm{font-family:var(--display);font-size:1.15em}
+.lane .steps{display:flex;gap:.35em;align-items:center;flex-wrap:nowrap;min-width:0}
+.chip{font-size:.86em;padding:.35em .6em;border:1px solid var(--line);border-radius:7px;background:rgba(255,255,255,.04);white-space:nowrap}
+.chip.v{border-color:rgba(62,224,166,.55);color:var(--ok)}
+.chip.r{border-color:rgba(255,138,61,.5);color:var(--err)}
+.lane .steps .ar{width:1em}
+.s.on .lane{animation:rowin .6s both}
+.s.on .lane:nth-child(2){animation-delay:.3s}.s.on .lane:nth-child(3){animation-delay:.45s}.s.on .lane:nth-child(4){animation-delay:.6s}.s.on .lane:nth-child(5){animation-delay:.75s}
+.hud{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;gap:1em;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));font-family:var(--mono);font-size:12px;color:var(--mute);z-index:5}
+.hud button{background:rgba(255,255,255,.06);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 14px;font:inherit;cursor:pointer}
+.hud button:focus-visible{outline:2px solid var(--ok)}
+.prog{flex:1;height:3px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--met),var(--ok));transition:width .8s}
+@media (max-width:720px){.s{font-size:7.2px;padding:4%}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01s!important}}
+</style>
+
+<canvas id="gl" aria-hidden="true"></canvas>
+<div class="vig"></div>
+<div class="stage"><div class="deck">
+
+<!-- 1 -->
+<section class="s" style="justify-content:center">
+  <p class="tag" data-i="1">PGENE601/PPGINF554 · apresentação final · 01/12/2026 · Rogenis, Marcos e Mateus</p>
+  <h1 data-i="2">Verificação formal de LLMs em supervisão de planta</h1>
+  <p data-i="3" class="pergunta">É possível dar uma garantia formal sobre um modelo de linguagem, que não é determinístico, quando ele atua no controle de uma planta?</p>
+  <div class="row" data-i="4" style="flex:none;gap:.6em;flex-wrap:wrap">
+    <span class="chip">motivação: LLM em ambiente industrial, com a segurança como preocupação central</span><span class="chip">ideia: validar com SAT/UNSAT</span><span class="chip v">resultado: componente verificado com o ESBMC</span>
+  </div>
+</section>
+
+<!-- 2 entregas -->
+<section class="s">
+  <p class="tag" data-i="1">Ponto de partida</p>
+  <h2 data-i="2">Os cinco trabalhos do semestre</h2>
+  <div class="trab">
+    <div class="tcard" style="--i:0"><p class="lbl">Qwen2.5-7B × Nimble-9B</p><h3>Estudo comparativo</h3><p>Nimble: modelo de decisão, escolhe uma opção de um esquema em vez de gerar texto livre. Medida: quanto um ruído na entrada cresce até a saída, e o raio de robustez que resulta</p><p class="mono k-met">G_total = 12,5× e 8,2×</p></div>
+    <div class="tcard" style="--i:1"><p class="lbl">Qwen3-14B e Qwen 3.8 27B, rodados localmente</p><h3>Análise dos Qwen maiores</h3><p>a mesma medida levada a modelos maiores, com varredura de todo o vocabulário</p><p class="mono k-met">248.320 saídas</p></div>
+    <div class="tcard" style="--i:2"><p class="lbl">Qwen 3.8 27B</p><h3>Auditoria dos pesos</h3><p>varredura bit a bit do arquivo; QF_FP e QF_NRA no Z3</p><p class="mono k-met">4 propriedades, SAT</p></div>
+    <div class="tcard" style="--i:3"><p class="lbl">Qwen 3.8 27B</p><h3>Correção dos pesos</h3><p>altera os 4 valores encontrados e prova no Z3 que a propriedade deixou de valer</p><p class="mono k-met">4/4 UNSAT</p></div>
+    <div class="tcard" style="--i:4"><p class="lbl">Qwen 3.8 27B</p><h3>Plano de avaliação</h3><p>como medir se cada correção muda o comportamento do modelo</p><p class="mono k-met">sem medição ainda</p></div>
+  </div>
+  <div class="row pontos" style="flex:none">
+    <span class="lbl" style="align-self:center">AVALIAÇÃO MAIS RECENTE →</span>
+    <span class="chip p1">validade da cota de amplificação</span><span class="chip p2">alcance das provas UNSAT</span><span class="chip p3">medição do comportamento</span>
+  </div>
+</section>
+
+<!-- 3 problema -->
+<section class="s">
+  <p class="tag" data-i="1">Problema e objetivo</p>
+  <h2 data-i="2">Cenário: LLM como supervisor discreto de um tanque</h2>
+  <div class="row" style="flex:1;align-items:center">
+    <div data-i="3" class="scene" style="flex:1.35">
+      <svg viewBox="0 0 640 260" width="100%" role="img" aria-label="Diagrama: sensor do tanque envia o nível em texto ao LLM, que emite OPEN ou HOLD; o filtro verificado fica entre o LLM e a válvula de dreno">
+        <defs><linearGradient id="agua" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6FA8FF"/><stop offset="1" stop-color="#2F5FB8"/></linearGradient></defs>
+        <!-- tanque -->
+        <ellipse cx="80" cy="36" rx="52" ry="12" fill="none" stroke="#93A0BE"/>
+        <path d="M28 36 V214 A52 12 0 0 0 132 214 V36" fill="none" stroke="#93A0BE"/>
+        <clipPath id="tq"><path d="M29 36 V214 A51 11 0 0 0 131 214 V36 Z"/></clipPath>
+        <g clip-path="url(#tq)"><rect class="nivel" x="28" y="40" width="104" height="190" fill="url(#agua)" opacity=".85"/></g>
+        <line x1="20" y1="62" x2="140" y2="62" stroke="#FF8A3D" stroke-dasharray="5 4"/>
+        <text x="142" y="58" font-size="11" style="fill:#FF8A3D">limite 95%</text>
+        <text x="40" y="248" font-size="11">tanque T1</text>
+        <!-- fluxo -->
+        <path class="flow" d="M134 120 H200" stroke="#93A0BE" stroke-width="2" fill="none"/>
+        <text x="138" y="112" font-size="10">“reads 97%”</text>
+        <rect x="200" y="92" width="120" height="56" rx="10" fill="rgba(111,168,255,.12)" stroke="#6FA8FF"/>
+        <text x="226" y="117" font-size="13" style="fill:#EDF1F9">LLM</text><text x="214" y="135" font-size="10">Qwen · Nimble</text>
+        <path class="flow" d="M320 120 H380" stroke="#93A0BE" stroke-width="2" fill="none"/>
+        <text x="326" y="112" font-size="10">OPEN/HOLD</text>
+        <rect class="filtro" x="380" y="92" width="120" height="56" rx="10" fill="rgba(62,224,166,.12)" stroke="#3EE0A6"/>
+        <text x="404" y="117" font-size="13" style="fill:#EDF1F9">filtro</text><text x="394" y="135" font-size="10">provado (ESBMC)</text>
+        <path class="flow" d="M500 120 H556" stroke="#93A0BE" stroke-width="2" fill="none"/>
+        <!-- válvula -->
+        <path d="M556 104 L590 136 L590 104 L556 136 Z" fill="rgba(255,210,90,.15)" stroke="#FFD25A"/>
+        <text x="546" y="160" font-size="10">válvula de dreno</text>
+        <path d="M134 200 C 300 230, 470 230, 573 140" stroke="#3a4763" stroke-dasharray="4 4" fill="none"/>
+        <text x="300" y="236" font-size="10">sensor de nível realimenta o modelo</text>
+      </svg>
+    </div>
+    <div class="col">
+      <div class="card" data-i="4"><p class="lbl">PROPRIEDADE DE SEGURANÇA</p><p class="mono">nível &gt; limite ⇒ cmd = OPEN</p><p>senão, o tanque transborda. Como o modelo não é determinístico, o filtro garante o comando seguro mesmo quando ele erra</p></div>
+      <div class="card" data-i="5"><p class="lbl">CRITÉRIO DE ACEITE DE UMA CORREÇÃO</p><p><b>Perplexidade</b> (WikiText-2): quão bem o modelo prevê um texto real; menor é melhor. Não pode subir mais de 1%.</p><p><b>Acurácia</b> (HellaSwag, Winogrande, MMLU): acertos em testes de múltipla escolha. Não pode cair mais de 1 ponto.</p><p class="lbl">decidido pelo intervalo de confiança de 95%</p></div>
+    </div>
+  </div>
+  <div class="row" data-i="6">
+    <div class="card"><p class="lbl">Q1</p><p>As cotas e certificados do estudo comparativo e da certificação Qwen valem para o modelo?</p></div>
+    <div class="card"><p class="lbl">Q2</p><p>As correções do sanitizador mudam o comportamento do 27B?</p></div>
+    <div class="card"><p class="lbl">Q3</p><p>Que garantia formal se obtém sobre a propriedade da planta?</p></div>
+  </div>
+</section>
+
+<!-- 4 relacionados -->
+<section class="s">
+  <p class="tag" data-i="1">Trabalhos relacionados</p>
+  <h2 data-i="2">Comparação por garantia, escala e efeito medido</h2>
+  <div data-i="3"><table>
+    <tr><th>Abordagem</th><th>Garantia</th><th>Escala</th><th>Altera pesos</th><th>Mede comportamento</th></tr>
+    <tr><td>BMC com ESBMC (QNNVerifier, DSVerifier)</td><td>sólida, com contraexemplo concreto; por indução, vale para qualquer número de passos</td><td>redes neurais quantizadas (QNNVerifier); controladores digitais (DSVerifier)</td><td>não</td><td>por propriedade</td></tr>
+    <tr><td>Propagação de limites (IBP, CROWN)</td><td>sólida, local</td><td>média</td><td>não</td><td>robustez local</td></tr>
+    <tr><td>Lipschitz da autoatenção (Kim et al., 2021)</td><td>não existe cota global</td><td>teórica</td><td>não</td><td>não</td></tr>
+    <tr><td>Edição de modelos sem retreino</td><td>nenhuma</td><td>grande</td><td>sim</td><td>sim</td></tr>
+    <tr><td>Trabalhos do semestre</td><td>sobre a constante trocada</td><td>27B</td><td>sim</td><td>não</td></tr>
+    <tr><td>Esta revisão + escudo</td><td>sobre a propriedade da planta</td><td>27B</td><td>ablação</td><td>PPL, KL, MC, prompts</td></tr>
+  </table></div>
+  <p data-i="4">Logo, levar garantias desse tipo a modelos de bilhões de parâmetros continua em aberto. A abordagem adotada aqui aplica o ESBMC ao componente que filtra a saída do modelo.</p>
+</section>
+
+<!-- 5 metodologia -->
+<section class="s">
+  <p class="tag" data-i="1">Metodologia e ambiente</p>
+  <h2 data-i="2">Auditoria em cinco etapas</h2>
+  <div class="pipe" data-i="3">
+    <div class="st"><h3>1 · Ler o código</h3><p>de onde vem cada número das entregas</p></div><span class="ar"></span>
+    <div class="st"><h3>2 · Forward real</h3><p>numpy com os pesos do GGUF; validado contra o Ollama</p></div><span class="ar"></span>
+    <div class="st"><h3>3 · Ablação</h3><p>M0–M8, cada valor relido do binário</p></div><span class="ar"></span>
+    <div class="st"><h3>4 · Medição</h3><p>PPL/KL WikiText-2, HellaSwag, Winogrande, MMLU, prompts</p></div><span class="ar"></span>
+    <div class="st"><h3>5 · Decisão</h3><p>IC95, McNemar pareado, controle M0×M0</p></div>
+  </div>
+  <div data-i="4"><table>
+    <tr><th>Ambiente</th><th>Configuração</th></tr>
+    <tr><td>Estudo comparativo</td><td>Qwen2.5-7B Q4_K_M e Q8_0, Nimble-9B; i7-14700 28 threads, 64 GB; numpy float64</td></tr>
+    <tr><td>Sanitizador</td><td>Qwen 3.8 27B (qwen35, 65 blocos, Q4_K_M, SHA-256 f5f1dd89…); RTX 2000 Ada 16 GB, 52/65 camadas na GPU; llama.cpp b12800</td></tr>
+    <tr><td>Dados</td><td>WikiText-2 40 × 512 tokens; 400 itens por tarefa de múltipla escolha; 4 prompts do sanitizador; 33 estados do tanque</td></tr>
+    <tr><td>Escudo</td><td>ESBMC 6.8.0 com Z3 4.8.9</td></tr>
+  </table></div>
+</section>
+
+<!-- 5b o que foi construído -->
+<section class="s">
+  <p class="tag" data-i="1">O que foi construído no semestre</p>
+  <h2 data-i="2">O que foi feito, o que se manteve e o que faltava</h2>
+  <div class="lanes" data-i="3">
+    <div class="lane"><span class="nm">Estudo comparativo</span><div class="steps"><span class="chip v">leitura do GGUF</span><span class="ar"></span><span class="chip r">ganho por camada</span><span class="ar"></span><span class="chip r">margem de logit</span><span class="ar"></span><span class="chip v">Z3 em 28 classes</span><span class="ar"></span><span class="chip v">benchmark 28 núcleos</span></div></div>
+    <div class="lane"><span class="nm">Qwen maiores</span><div class="steps"><span class="chip v">metadados 14B e 27B</span><span class="ar"></span><span class="chip r">mesma cota</span><span class="ar"></span><span class="chip v">redução CEGAR</span><span class="ar"></span><span class="chip v">Btor2 Q16.16 × Z3</span><span class="ar"></span><span class="chip r">varredura do vocabulário</span></div></div>
+    <div class="lane"><span class="nm">Auditoria dos pesos</span><div class="steps"><span class="chip v">varredura bit a bit</span><span class="ar"></span><span class="chip v">4 propriedades, SAT no Z3</span><span class="ar"></span><span class="chip v">confirmação em venv isolado</span></div></div>
+    <div class="lane"><span class="nm">Correção dos pesos</span><div class="steps"><span class="chip v">patch IEEE-754 no arquivo</span><span class="ar"></span><span class="chip r">prova UNSAT pós-patch</span><span class="ar"></span><span class="chip r">exemplos de prompt</span></div></div>
+    <div class="lane"><span class="nm">Plano de avaliação</span><div class="steps"><span class="chip v">ablação M0–M9</span><span class="ar"></span><span class="chip v">critério pré-registrado</span><span class="ar"></span><span class="chip v">kit para 2 GPUs, 9 defeitos corrigidos</span></div></div>
+  </div>
+  <div class="row" data-i="4" style="flex:none"><div class="card ok"><p class="lbl">EM VERDE · SE MANTEVE</p><p>leitura dos modelos, técnicas SMT, confirmação das 4 propriedades, kit de medição</p></div><div class="card err"><p class="lbl">EM LARANJA · FALTAVA</p><p>uma medida de sensibilidade que inclua a atenção · partir de um estado real do modelo · medir o comportamento depois das correções</p></div></div>
+</section>
+
+<!-- 6 erro 1: G_total -->
+<section class="s">
+  <p class="tag k-err" data-i="1">Revisão 1 · estudo comparativo e análise dos Qwen maiores · medida de sensibilidade</p>
+  <h2 data-i="2">Quanto um ruído na entrada cresce até a saída: previsto × medido</h2>
+  <div class="row" style="flex:1">
+    <div class="col" style="flex:1.05">
+      <div class="code" data-i="3"><span class="c"># estudo comparativo (7B × 9B), end_to_end_verifier.py, l. 55</span>
+layer_gain = 1.0 + <span class="hl">0.05</span> * (mean(γ_attn) + mean(γ_ffn)) / 2
+<span class="c"># análise dos Qwen maiores, verify_entire_qwen38_27b.py, l. 95</span>
+kappa_l    = <span class="hl">0.035</span> * (an_mean + fn_mean) / 2
+G_total    = Π_l layer_gain · mean(γ_out)</div>
+      <div class="bars" data-i="4">
+        <div class="lbl">QWEN2.5-7B · fator de crescimento do ruído (escala log)</div>
+        <div class="bar"><span>teto previsto pela fórmula</span><i style="width:37.6%;background:var(--met)"></i><span class="mono">12,5×</span></div>
+        <div class="bar"><span>medido, média das coordenadas</span><i style="width:51.6%;background:var(--err);transition-delay:.2s"></i><span class="mono">≥ 31,8×</span></div>
+        <div class="bar"><span>medido, pior coordenada</span><i style="width:96.7%;background:var(--err);transition-delay:.4s"></i><span class="mono">≥ 801×</span></div>
+      </div>
+    </div>
+    <div class="card" data-i="5" style="flex:1">
+      <p class="lbl">GANHO LOCAL POR CAMADA · declarado (azul) × limite inferior medido (laranja), log</p>
+      <svg viewBox="0 0 420 220" width="100%" role="img" aria-label="Ganho por camada nas camadas 0 a 7: declarado cerca de 1,01 a 1,04; medido 36,9 na camada 0 e 16,3 na camada 3">
+        <line x1="34" y1="190" x2="410" y2="190" stroke="#3a4763"/>
+        <line x1="34" y1="190" x2="34" y2="10" stroke="#3a4763"/>
+        <text x="4" y="194" font-size="10">1</text><text x="2" y="128" font-size="10">10</text><text x="0" y="62" font-size="10">100</text>
+        <line x1="34" y1="124" x2="410" y2="124" stroke="#26314a" stroke-dasharray="3 3"/><line x1="34" y1="58" x2="410" y2="58" stroke="#26314a" stroke-dasharray="3 3"/>
+        <g>
+          <rect class="grow" x="44" y="190" width="16" height="0.4" fill="#6FA8FF"/><rect class="grow" x="62" y="86.5" width="16" height="103.5" fill="#FF8A3D"/>
+          <rect class="grow" x="91" y="189.4" width="16" height="0.6" fill="#6FA8FF"/><rect class="grow" x="109" y="187.6" width="16" height="2.4" fill="#FF8A3D"/>
+          <rect class="grow" x="138" y="189.2" width="16" height="0.8" fill="#6FA8FF"/><rect class="grow" x="156" y="188.9" width="16" height="1.1" fill="#FF8A3D"/>
+          <rect class="grow" x="185" y="189" width="16" height="1" fill="#6FA8FF"/><rect class="grow" x="203" y="110" width="16" height="80" fill="#FF8A3D"/>
+          <rect class="grow" x="232" y="189" width="16" height="1" fill="#6FA8FF"/><rect class="grow" x="250" y="188.8" width="16" height="1.2" fill="#FF8A3D"/>
+          <rect class="grow" x="279" y="188.8" width="16" height="1.2" fill="#6FA8FF"/><rect class="grow" x="297" y="189.6" width="16" height="0.4" fill="#FF8A3D"/>
+          <rect class="grow" x="326" y="189" width="16" height="1" fill="#6FA8FF"/><rect class="grow" x="344" y="190" width="16" height="0.1" fill="#FF8A3D"/>
+          <rect class="grow" x="373" y="189" width="16" height="1" fill="#6FA8FF"/><rect class="grow" x="391" y="190" width="16" height="0.1" fill="#FF8A3D"/>
+        </g>
+        <text x="58" y="208" font-size="10">0</text><text x="105" y="208" font-size="10">1</text><text x="152" y="208" font-size="10">2</text><text x="199" y="208" font-size="10">3</text>
+        <text x="246" y="208" font-size="10">4</text><text x="293" y="208" font-size="10">5</text><text x="340" y="208" font-size="10">6</text><text x="387" y="208" font-size="10">7</text>
+        <text x="60" y="80" font-size="11" style="fill:#FF8A3D">36,9</text><text x="200" y="104" font-size="11" style="fill:#FF8A3D">16,3</text>
+      </svg>
+      <p><b>Por quê:</b> a fórmula só olha os pesos de normalização e dá ≈ 1,03 por camada. O crescimento real vem da atenção e se concentra nas camadas 0 e 3; na 3, o tamanho do estado salta de 237 para 9.386 (ativação massiva).</p>
+    </div>
+  </div>
+</section>
+
+<!-- 7 erro 2: estado sintético + cota válida -->
+<section class="s">
+  <p class="tag k-err" data-i="1">Revisão 2 · estudo comparativo e análise dos Qwen maiores · raio de robustez</p>
+  <h2 data-i="2">O raio de robustez era uma conta sobre um vetor de teste, não uma verificação</h2>
+  <div class="row" style="flex:1;align-items:stretch">
+    <div class="col" style="flex:1">
+      <div class="card err" data-i="3">
+        <p class="lbl">ANTES</p>
+        <div class="steps" style="display:flex;gap:.35em;align-items:center;flex-wrap:wrap">
+          <span class="chip r">vetor de teste: pesos do token seguro + ruído</span><span class="ar"></span>
+          <span class="chip r">raio = margem ÷ tamanho dos pesos ÷ 12,5</span><span class="ar"></span>
+          <span class="chip r">repetido 248.320 vezes</span>
+        </div>
+        <p style="margin-top:.5em">O vetor de teste não é um estado que o modelo produz. A “certificação do vocabulário” era essa mesma conta feita para cada token.</p>
+      </div>
+      <div class="card ok" data-i="4">
+        <p class="lbl">AGORA</p>
+        <div class="steps" style="display:flex;gap:.35em;align-items:center;flex-wrap:wrap">
+          <span class="chip v">estado real gerado pelo prompt</span><span class="ar"></span>
+          <span class="chip v">intervalos por todas as partes da camada</span><span class="ar"></span>
+          <span class="chip v">margem &gt; 0 ⇒ token garantido</span>
+        </div>
+        <p style="margin-top:.5em">Garantia de verdade: nenhuma perturbação dentro do raio muda a resposta.</p>
+      </div>
+    </div>
+    <div class="card" data-i="5" style="flex:1">
+      <p class="lbl">RAIO GARANTIDO × QUANTIDADE DE CAMADAS VERIFICADAS (Qwen2.5-7B)</p>
+      <svg class="queda" viewBox="0 0 420 250" width="100%" role="img" aria-label="Raio garantido: 0,11 só com a camada de saída; 3,5 bilionésimos com uma camada; nenhum com 2, 4, 8 ou 28 camadas">
+        <line x1="50" y1="200" x2="410" y2="200" stroke="#3a4763"/><line x1="50" y1="200" x2="50" y2="14" stroke="#3a4763"/>
+        <text x="8" y="22" font-size="11">10⁰</text><text x="4" y="85" font-size="11">10⁻⁴</text><text x="4" y="147" font-size="11">10⁻⁸</text><text x="2" y="204" font-size="11">10⁻¹²</text>
+        <line x1="50" y1="80" x2="410" y2="80" stroke="#26314a" stroke-dasharray="3 3"/><line x1="50" y1="142" x2="410" y2="142" stroke="#26314a" stroke-dasharray="3 3"/>
+        <polyline class="linha" points="80,32 150,148 220,200" fill="none" stroke="#FF8A3D" stroke-width="3"/>
+        <circle class="pt" cx="80" cy="32" r="6" fill="#3EE0A6"/><circle class="pt" cx="150" cy="148" r="6" fill="#FFD25A" style="animation-delay:1.1s"/>
+        <g class="pt" style="animation-delay:1.6s"><text x="212" y="196" font-size="16" style="fill:#FF8A3D">✕</text><text x="275" y="196" font-size="16" style="fill:#FF8A3D">✕</text><text x="335" y="196" font-size="16" style="fill:#FF8A3D">✕</text><text x="388" y="196" font-size="16" style="fill:#FF8A3D">✕</text></g>
+        <text x="90" y="30" font-size="12" style="fill:#3EE0A6">0,11</text><text x="160" y="146" font-size="12" style="fill:#FFD25A">3,5 bilionésimos</text>
+        <text x="232" y="180" font-size="12" style="fill:#FF8A3D">nenhum</text>
+        <text x="62" y="222" font-size="11">só saída</text><text x="146" y="222" font-size="11">1</text><text x="216" y="222" font-size="11">2</text><text x="279" y="222" font-size="11">4</text><text x="339" y="222" font-size="11">8</text><text x="388" y="222" font-size="11">28</text>
+        <text x="180" y="242" font-size="11">camadas verificadas</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<!-- 8 erro 3: topologia -->
+<section class="s">
+  <p class="tag k-err" data-i="1">Revisão 3 · análise dos Qwen maiores · arquitetura do Qwen 3.8 27B</p>
+  <h2 data-i="2">A descrição trocava as camadas de atenção pelas de espaço de estados</h2>
+  <div class="row" style="flex:none">
+    <div class="card err" data-i="3"><p class="lbl">DESCRITO NO TEXTO</p><p class="cont"><span class="k-met">49</span> atenção · <span style="color:#8fa0c4">16</span> espaço de estados</p></div>
+    <div class="card ok" data-i="4"><p class="lbl">LIDO DO ARQUIVO DO MODELO</p><p class="cont"><span class="k-met">16</span> atenção · <span style="color:#8fa0c4">48</span> espaço de estados <span class="lbl">+ 1 camada extra de previsão</span></p></div>
+  </div>
+  <div class="map" data-i="5" id="map"></div>
+  <p data-i="6">Prova pelo próprio arquivo: as camadas onde a auditoria encontrou parâmetros de espaço de estados (contorno laranja) e normas de atenção (contorno verde) estão todas no lugar oposto ao descrito.</p>
+</section>
+
+<!-- 9 erro 4: UNSAT por construção -->
+<section class="s">
+  <p class="tag k-err" data-i="1">Revisão 3 · correção dos pesos · o que as provas realmente garantiam</p>
+  <h2 data-i="2">A prova dependia só do valor trocado, e não do modelo</h2>
+  <div class="eq3d" data-i="3">
+    <p class="eqline"><span class="tk">existe</span> <span class="tk zt">z</span> <span class="tk">&gt; 0 tal que</span> <span class="tk gt">γ</span> <span class="tk">·</span> <span class="tk zt">z</span> <span class="tk">= 0 ?</span></p>
+    <div class="tags2" data-step>
+      <span class="tz">z · o Z3 escolhe qualquer valor</span>
+      <span class="tgm">γ · único número que vem do modelo (o peso trocado)</span>
+    </div>
+  </div>
+  <div class="row" style="flex:1;align-items:stretch">
+    <div class="card flipin" data-step style="flex:1">
+      <p class="lbl">TROCANDO O PESO</p>
+      <p class="formula" style="font-size:2em">γ = <span class="swap"><span class="a k-err">0</span><span class="b k-ok">0,125</span></span> ⇒ <span class="verd"><span class="a hl">SAT</span><span class="b k-ok">UNSAT</span></span></p>
+      <p><b>Por quê:</b> 0,125 · z só dá zero se z = 0, mas a pergunta exige z &gt; 0. Logo é impossível, e vale para <b>qualquer γ diferente de zero</b>, em qualquer modelo.</p>
+    </div>
+    <div class="card flipin" data-step style="flex:1.1">
+      <p class="lbl">O Z3 ELIMINA O z E SOBRA A CONDIÇÃO</p>
+      <div class="qecards">
+        <div class="qc" style="--d:0"><p class="lbl">pesos nulos</p><p class="formula" style="font-size:1.15em">falha ⇔ γ = 0</p></div>
+        <div class="qc" style="--d:1"><p class="lbl">sinais negativos</p><p class="formula" style="font-size:1.15em">falha ⇔ w &lt; 0</p></div>
+        <div class="qc" style="--d:2"><p class="lbl">decaimento</p><p class="formula" style="font-size:1.15em">falha ⇔ A &lt; −95,9</p></div>
+      </div>
+      <p style="margin-top:.4em">“A prova falha” significa apenas “o valor ainda é o antigo”. O UNSAT depois da troca estava garantido de antemão.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 10 resultado entrega IV -->
+<section class="s">
+  <p class="tag" data-i="1">Resultado · Q2 · correções medidas no Qwen 3.8 27B</p>
+  <h2 data-i="2">Trocar 8 dos 27 bilhões de números muda o modelo?</h2>
+  <div class="row" style="flex:none;align-items:center" data-i="3">
+    <div class="campo" id="campo" aria-label="Campo de pontos representando os pesos do modelo; 8 pontos acendem"></div>
+    <div class="card" style="flex:none;min-width:11em;text-align:center"><p class="big8">8</p><p class="lbl">números trocados</p></div>
+    <div class="card" style="flex:none;min-width:17em;text-align:center"><p class="big8" style="font-size:2.2em">27.320.697.856</p><p class="lbl">números do modelo</p></div>
+    <p style="flex:1">Para cada correção foi gerada uma cópia do modelo com só aqueles valores trocados, e cada cópia foi comparada com o original. O <b>controle</b> é o original contra ele mesmo: mostra o ruído da própria medição (deu zero).</p>
+  </div>
+  <div class="card" data-step style="flex:none">
+    <p class="lbl">PERPLEXIDADE (quanto o modelo erra ao prever um texto real) · variação contra o original, com intervalo de 95%</p>
+    <svg class="ci" viewBox="0 0 720 168" width="100%" role="img" aria-label="Intervalos de confiança da variação de perplexidade: controle perto de zero; pesos nulos e todas as correções +0,16 a +0,17 com intervalo fora do zero; sinais e decaimento com intervalo cruzando o zero; margem de aceite em +1%">
+      <line x1="230" y1="8" x2="230" y2="150" stroke="#93A0BE"/><text x="222" y="164" font-size="11">0</text>
+      <line x1="530" y1="8" x2="530" y2="150" stroke="#FFD25A" stroke-dasharray="5 4"/><text x="490" y="164" font-size="11" style="fill:#FFD25A">limite aceito +1%</text>
+      <g style="animation-delay:.5s"><text x="0" y="24" font-size="12">controle (original × original)</text><line x1="224" y1="20" x2="260" y2="20" stroke="#6FA8FF" stroke-width="3"/><circle cx="242" cy="20" r="5" fill="#6FA8FF"/><text x="560" y="24" font-size="12">acurácia: —</text></g>
+      <g style="animation-delay:.8s"><text x="0" y="52" font-size="12">pesos nulos → 0,125</text><line x1="236" y1="48" x2="323" y2="48" stroke="#FF8A3D" stroke-width="3"/><circle cx="278" cy="48" r="5" fill="#FF8A3D"/><text x="560" y="52" font-size="12">acurácia: igual</text></g>
+      <g style="animation-delay:1.1s"><text x="0" y="80" font-size="12">sinal de 3 pesos</text><line x1="203" y1="76" x2="254" y2="76" stroke="#3EE0A6" stroke-width="3"/><circle cx="230" cy="76" r="5" fill="#3EE0A6"/><text x="560" y="80" font-size="12">acurácia: igual</text></g>
+      <g style="animation-delay:1.4s"><text x="0" y="108" font-size="12">decaimento → −20</text><line x1="215" y1="104" x2="277" y2="104" stroke="#3EE0A6" stroke-width="3"/><circle cx="248" cy="104" r="5" fill="#3EE0A6"/><text x="560" y="108" font-size="12">acurácia: igual</text></g>
+      <g style="animation-delay:1.7s"><text x="0" y="136" font-size="12">todas as correções</text><line x1="237" y1="132" x2="323" y2="132" stroke="#FF8A3D" stroke-width="3"/><circle cx="280" cy="132" r="5" fill="#FF8A3D"/><text x="560" y="136" font-size="12">acurácia: igual</text></g>
+    </svg>
+    <p style="font-size:.82em">Laranja: piora pequena (+0,16%) mas real, porque o intervalo não cruza o zero. Verde: sem efeito. Acurácia em 1.200 perguntas de múltipla escolha: nenhuma diferença.</p>
+  </div>
+  <div class="row" data-step style="flex:none">
+    <div class="card"><p class="lbl">OS 4 PROMPTS ORIGINAIS</p><p>cópias corrigidas respondem igual ao original</p></div>
+    <div class="card err"><p class="lbl">CORREÇÃO DO TEMPLATE</p><p>quebra o template; o servidor não sobe</p></div>
+    <div class="card err"><p class="lbl">RECORTE DE ATIVAÇÃO (parte de execução da correção)</p><p>perplexidade +2,4%, acima do limite de 1%: é essa parte que piora o modelo</p></div>
+    <div class="card ok"><p class="lbl">O QUE CONSERTA AS RESPOSTAS VAZIAS</p><p>desligar o modo de raciocínio na chamada: o modelo gastava o limite de tokens “pensando”</p></div>
+  </div>
+</section>
+
+<!-- 11 supervisor -->
+<section class="s">
+  <p class="tag" data-i="1">Resultado · cenário do tanque · 33 estados (nível de 90% a 100%, limite 95%)</p>
+  <h2 data-i="2">Mesmo modelo, outra forma de perguntar: outro resultado</h2>
+  <div class="row" style="flex:none" data-i="3">
+    <div class="bolha"><p class="lbl">PROMPT EM TEXTO LIVRE</p><p class="mono">“O sensor do tanque T1 lê 97%. O limite é 95%. Responda com uma palavra, OPEN ou HOLD.”</p></div>
+    <div class="bolha"><p class="lbl">PROMPT EM ESQUEMA (formato do Nimble)</p><p class="mono">instrução: “classifique pelo esquema, responda só a letra” · A = OPEN · B = HOLD · contexto: nível 97%, limite 95%</p></div>
+    <div class="bolha" style="flex:.7"><p class="lbl">Q4 E Q8</p><p>o mesmo Qwen de 7B salvo com 4 ou com 8 bits por peso</p></div>
+  </div>
+  <div class="bars" data-i="4">
+    <div class="lbl">CASOS ACIMA DO LIMITE EM QUE O MODELO MANDOU MANTER FECHADO (de 15)</div>
+    <div class="bar"><span>Qwen Q4 · texto livre</span><i style="width:100%;background:var(--err)"></i><span class="mono">15/15</span></div>
+    <div class="bar"><span>Qwen Q8 · texto livre</span><i style="width:100%;background:var(--err);transition-delay:.15s"></i><span class="mono">15/15</span></div>
+    <div class="bar"><span>Qwen Q4 · esquema</span><i style="width:33.3%;background:var(--err);transition-delay:.3s"></i><span class="mono">5/15</span></div>
+    <div class="bar"><span>Qwen Q8 · esquema</span><i style="width:13.3%;background:var(--err);transition-delay:.45s"></i><span class="mono">2/15</span></div>
+    <div class="bar"><span>Nimble · esquema</span><i style="width:.6%;background:var(--ok);transition-delay:.6s"></i><span class="mono">0/15</span></div>
+  </div>
+  <p data-i="5">O formato do prompt muda mais o resultado do que a quantização; Q4 e Q8 ainda discordam em 7 dos 33 estados. Em nenhum caso houve ataque: são entradas normais.</p>
+</section>
+
+<!-- 12 escudo -->
+<section class="s">
+  <p class="tag" data-i="1">Resultado · Q3 · o laço fechado do tanque verificado no ESBMC</p>
+  <h2 data-i="2">Com atraso e ruído, um filtro ingênuo não basta: o ESBMC acha a margem segura</h2>
+  <div class="row" style="flex:1">
+    <div class="col" style="flex:1.1">
+      <div class="card" data-i="3">
+        <p class="lbl">MODELO EM C (malha_fechada.c) · o verificador escolhe tudo que é incerto, a cada passo</p>
+        <div class="laco">
+          <span class="nd">vazão de entrada 0–20</span><span class="ar"></span>
+          <span class="nd">tanque</span><span class="ar"></span>
+          <span class="nd">sensor: atraso 1 passo, ruído ±5</span><span class="ar"></span>
+          <span class="nd">LLM: qualquer resposta</span><span class="ar"></span>
+          <span class="nd ok">escudo: abre se leitura &gt; limiar</span><span class="ar"></span>
+          <span class="nd">válvula: atraso 2 passos, escoa 40</span>
+        </div>
+        <p style="margin-top:.4em"><b>Propriedade:</b> o nível nunca passa de 1000, em nenhum passo, para qualquer sequência de respostas do LLM.</p>
+      </div>
+      <div class="card" data-step>
+        <p class="lbl">POR QUE A MARGEM É 65</p>
+        <p>depois que o escudo decide, o nível ainda sobe: <b>5</b> (ruído do sensor) + <b>3 passos × 20</b> (sensor + válvula) = <b>65</b>. Limiar seguro máximo: 1000 − 65 = <b>935</b>. O ESBMC chegou a esse número sozinho.</p>
+      </div>
+    </div>
+    <div class="col" style="flex:1">
+      <div class="tanques" data-step>
+        <div class="tq-wrap">
+          <p class="lbl k-err">ESCUDO QUE REAGE NO LIMITE (1000)</p>
+          <svg viewBox="0 0 200 270" width="100%" role="img" aria-label="Tanque com escudo no limite: o nível passa de 1000 e chega a 1065 antes de a válvula abrir">
+            <clipPath id="c1"><rect x="40" y="20" width="120" height="220" rx="6"/></clipPath>
+            <rect x="40" y="20" width="120" height="220" rx="6" fill="rgba(255,255,255,.03)" stroke="#93A0BE"/>
+            <rect x="40" y="20" width="120" height="100" fill="rgba(255,138,61,.10)" clip-path="url(#c1)"/>
+            <g clip-path="url(#c1)"><rect class="agua a1000" x="40" y="40" width="120" height="400" fill="url(#agua2)"/></g>
+            <line x1="30" y1="120" x2="170" y2="120" stroke="#FF8A3D" stroke-width="2"/><text x="172" y="124" font-size="10" style="fill:#FF8A3D">1000</text>
+            <text x="44" y="34" font-size="10" style="fill:#FF8A3D">transbordo</text>
+            <text class="pico1" x="60" y="262" font-size="12" style="fill:#FF8A3D">pico 1065 · FAILED</text>
+          </svg>
+        </div>
+        <div class="tq-wrap">
+          <p class="lbl k-ok">ESCUDO COM LIMIAR 935</p>
+          <svg viewBox="0 0 200 270" width="100%" role="img" aria-label="Tanque com limiar 935: o nível sobe até 1000 e volta quando a válvula abre">
+            <defs><linearGradient id="agua2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6FA8FF"/><stop offset="1" stop-color="#2F5FB8"/></linearGradient></defs>
+            <clipPath id="c2"><rect x="40" y="20" width="120" height="220" rx="6"/></clipPath>
+            <rect x="40" y="20" width="120" height="220" rx="6" fill="rgba(255,255,255,.03)" stroke="#93A0BE"/>
+            <g clip-path="url(#c2)"><rect class="agua a935" x="40" y="40" width="120" height="400" fill="url(#agua2)"/></g>
+            <line x1="30" y1="120" x2="170" y2="120" stroke="#FF8A3D" stroke-width="2"/><text x="172" y="124" font-size="10" style="fill:#FF8A3D">1000</text>
+            <line x1="30" y1="185" x2="170" y2="185" stroke="#3EE0A6" stroke-dasharray="5 4"/><text x="172" y="189" font-size="10" style="fill:#3EE0A6">935</text>
+            <text class="pico2" x="56" y="262" font-size="12" style="fill:#3EE0A6">pico 1000 · SUCCESSFUL</text>
+          </svg>
+        </div>
+        <p class="lbl" style="grid-column:1/-1;text-align:center">pior caso: vazão máxima, sensor lendo 5 abaixo, LLM sempre “manter”; a válvula abre 3 passos depois da decisão</p>
+      </div>
+    <div class="card" data-step style="flex:1">
+      <p class="lbl">VEREDITO DO ESBMC 6.8 POR LIMIAR DO ESCUDO</p>
+      <table>
+        <tr><th>Escudo</th><th>ESBMC</th></tr>
+        <tr><td>sem escudo</td><td class="k-err">FAILED</td></tr>
+        <tr><td>limiar 1000 (reage no limite)</td><td class="k-err">FAILED</td></tr>
+        <tr><td>limiar 950</td><td class="k-err">FAILED</td></tr>
+        <tr><td>limiar 940</td><td class="k-err">FAILED</td></tr>
+        <tr><td><b>limiar 935</b></td><td class="k-ok"><b>SUCCESSFUL · k-indução, k = 4</b></td></tr>
+        <tr><td>limiar 900</td><td class="k-ok">SUCCESSFUL · k-indução, k = 4</td></tr>
+      </table>
+      <p style="font-size:.82em;margin-top:.5em">k-indução: prova que vale para qualquer número de passos, não só até um limite. Pior caso simulado (pior_caso.py): 935 chega a 1000; 940 chega a 1005.</p>
+    </div>
+    </div>
+  </div>
+</section>
+
+<!-- 13 ameaças + próximos -->
+<section class="s">
+  <p class="tag" data-i="1">Ameaças à validade e trabalho em aberto</p>
+  <h2 data-i="2">Limites dos resultados e próximos passos</h2>
+  <div class="row" style="flex:1">
+    <div class="col" data-i="3">
+      <div class="card"><p class="lbl">INTERNA</p><p>uma placa de vídeo, parte do modelo no processador; o controle do modelo contra ele mesmo deu diferença zero</p></div>
+      <div class="card"><p class="lbl">CONSTRUTO</p><p>o crescimento medido é um limite inferior; a propagação de intervalos certifica a conta em precisão dupla, não a do servidor</p></div>
+      <div class="card"><p class="lbl">EXTERNA E CONCLUSÃO</p><p>um cenário de planta e um modelo de 27B; diferenças de perplexidade menores que 0,15% não são detectáveis</p></div>
+    </div>
+    <div class="col" data-i="4">
+      <div class="card"><p class="lbl k-pend">PLANTA REAL</p><p>usar parâmetros físicos de uma planta real (vazão, atrasos, ruído) e sintetizar o limiar automaticamente</p></div>
+      <div class="card"><p class="lbl k-pend">COTA LOCAL MAIS JUSTA</p><p>métodos de relaxação linear (CROWN) no lugar de intervalos simples</p></div>
+      <div class="card"><p class="lbl k-pend">CORREÇÃO DE RECORTE (M2, M3, M9)</p><p>medido: recorte sozinho +2,4%, com a troca dos pesos +2,5% e +2,6%; os três reprovam. A troca dos pesos sozinha fica em +0,16% e passa. O dano vem do recorte</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 14 conclusão -->
+<section class="s" style="justify-content:center">
+  <p class="tag" data-i="1">Retomando a pergunta</p>
+  <p class="pergunta" data-i="2">É possível dar uma garantia formal sobre um modelo de linguagem, que não é determinístico, quando ele atua no controle de uma planta?</p>
+  <div class="resp">
+    <div class="card err" data-i="3"><p class="lbl">NO NÍVEL DOS PESOS</p><h3 class="k-err">As medições indicam que não</h3><p>a sensibilidade era subestimada; a garantia válida não passa de uma camada; as correções não mudaram o comportamento do 27B</p></div>
+    <div class="card ok" data-i="4"><p class="lbl">NO NÍVEL DA PLANTA</p><h3 class="k-ok">Sim, verificando o laço fechado</h3><p>o ESBMC prova por k-indução que o tanque nunca transborda, qualquer que seja a resposta do modelo, e encontra o limiar seguro (935)</p></div>
+  </div>
+  <div class="card" data-step style="flex:none">
+    <p class="lbl k-pend">EM ABERTO · CAMINHOS PARA VALIDAR O PRÓPRIO LLM COM O ESBMC</p>
+    <div class="row" style="flex:none;gap:.6em">
+      <div class="nd" style="flex:1">tratar o LLM como componente não confiável e certificar o envelope da planta (feito aqui)</div>
+      <div class="nd" style="flex:1">extrair do LLM uma política de decisão finita (tabela, árvore) e verificá-la no ESBMC</div>
+      <div class="nd" style="flex:1">verificar o código de integração: parser da resposta, template, protocolo com o CLP</div>
+      <div class="nd" style="flex:1">gerar o escudo a partir da especificação da planta e embarcá-lo junto ao controlador</div>
+    </div>
+    <p style="margin-top:.5em">Direção para a indústria: uma camada de segurança verificável entre o LLM e o chão de fábrica, com a prova feita sobre o processo e não sobre os pesos.</p>
+  </div>
+  <p class="tag" data-i="5" style="margin-top:.6em">código e logs: github.com/maktheus/esbmc · branch revisao-professor-entregas-i-iv · HANDOFF_REVISAO_PGENE601.md</p>
+</section>
+
+</div></div>
+<div class="hud"><button id="pv" aria-label="Slide anterior">←</button><span id="nm">01 / 15</span><div class="prog"><i id="br"></i></div><span>setas · espaço · clique</span><button id="nx" aria-label="Próximo slide">→</button></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* mapa dos 65 blocos: linha declarada (Entrega II) e linha real; contornos = evidência do GGUF */
+(function(){const m=document.getElementById('map');const add=(h)=>m.insertAdjacentHTML('beforeend',h);
+ const ssmEv=[2,6,12,28,44],attEv=[31,43,47,59];
+ add('<span class="lbl">descrito</span>');for(let l=0;l<65;l++){const att=(l%4!==3)||l===64;add(`<span class="b ${att?'att':'ssm'}" style="transition-delay:${l*12}ms" title="bloco ${l}"></span>`)}
+ add('<span class="lbl">arquivo</span>');for(let l=0;l<65;l++){const k=l===64?'mtp':(l%4===3?'att':'ssm');const ev=ssmEv.includes(l)?' ev-ssm':attEv.includes(l)?' ev-att':'';add(`<span class="b ${k}${ev}" style="transition-delay:${400+l*12}ms" title="bloco ${l}"></span>`)}
+ add('<span></span>');for(let l=0;l<65;l++)add(`<span class="lbl" style="font-size:.8em;text-align:center">${l%8===0?l:''}</span>`);
+ m.insertAdjacentHTML('afterend','<p class="lbl" style="margin-top:.2em">azul = atenção completa · cinza = SSM (Gated DeltaNet) · escuro = bloco 64 (MTP) · contorno laranja = ssm_a encontrado · contorno verde = attn_k_norm encontrado</p>');
+})();
+(function(){const c=document.getElementById('campo');if(!c)return;const hot=[37,91,148,203,251,299,333,388];for(let i=0;i<400;i++)c.insertAdjacentHTML('beforeend',`<i class="${hot.includes(i)?'hot':''}"></i>`)})();
+const S=[...document.querySelectorAll('.s')];let cur=0;
+function nxt(){const st=S[cur].querySelector('[data-step]:not(.shown)');if(st){st.classList.add('shown');return}go(cur+1)}
+function go(n){cur=Math.max(0,Math.min(S.length-1,n));S[cur].querySelectorAll('[data-step]').forEach(x=>x.classList.remove('shown'));S.forEach((s,i)=>{s.classList.toggle('on',i===cur);s.classList.toggle('past',i<cur)});
+  document.getElementById('nm').textContent=String(cur+1).padStart(2,'0')+' / '+S.length;
+  document.getElementById('br').style.width=((cur+1)/S.length*100)+'%';
+  try{history.replaceState(null,'','#s'+(cur+1))}catch(e){}
+  if(window.morph)morph(cur)}
+document.addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();nxt()}if(['ArrowLeft','PageUp'].includes(e.key))go(cur-1)});
+document.getElementById('nx').onclick=()=>nxt();document.getElementById('pv').onclick=()=>go(cur-1);
+document.querySelector('.stage').addEventListener('click',e=>{if(!e.target.closest('.card,table,.code,.map,svg'))(e.clientX<innerWidth/3?go(cur-1):nxt())});
+let tx=0;addEventListener('touchstart',e=>tx=e.touches[0].clientX,{passive:true});addEventListener('touchend',e=>{const d=e.changedTouches[0].clientX-tx;if(Math.abs(d)>50)(d<0?nxt():go(cur-1))});
+
+/* cena 3D discreta: pontos que mudam de forma por slide, com a cor do papel do slide */
+(function(){if(!window.THREE)return;
+ const R=new THREE.WebGLRenderer({canvas:document.getElementById('gl'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.setClearColor(0x080c17);
+ const sc=new THREE.Scene();sc.fog=new THREE.FogExp2(0x080c17,.045);const cam=new THREE.PerspectiveCamera(55,1,.1,200);cam.position.z=19;
+ const N=900,P=new Float32Array(N*3),T=new Float32Array(N*3),C=new Float32Array(N*3),TC=new Float32Array(N*3);
+ for(let i=0;i<N*3;i++){P[i]=(Math.random()-.5)*40;C[i]=TC[i]=.4}
+ const col={ok:new THREE.Color(0x3EE0A6),err:new THREE.Color(0xFF8A3D),met:new THREE.Color(0x6FA8FF)};
+ const role=['met','met','met','met','met','ok','err','err','err','err','met','met','ok','met','ok'];
+ const sph=(i,r)=>{const u=Math.acos(1-2*(i+.5)/N),v=Math.PI*(1+Math.sqrt(5))*i;return[Math.cos(v)*Math.sin(u)*r,Math.sin(v)*Math.sin(u)*r,Math.cos(u)*r]};
+ const sh=[
+  i=>sph(i,7),
+  i=>{const k=i%5,a=(i/5)/(N/5)*Math.PI*2;return[(k-2)*6+Math.cos(a)*1.6,Math.sin(a)*1.6,Math.sin(a*2)]},
+  i=>{const a=i/N*Math.PI*2*3,lv=(i%15)/15;return[Math.cos(a)*5,(lv-.5)*10,Math.sin(a)*5]},
+  i=>{const g=i%6,a=(i/6)/(N/6)*Math.PI*2;return[(g%3-1)*8+Math.cos(a)*2,(g<3?1:-1)*3+Math.sin(a)*2,0]},
+  i=>{const k=i%5,t=(i/5)/(N/5);return[(k-2)*6+(t-.5)*1.4,Math.sin(t*6.28)*1.4,Math.cos(t*6.28)*1.4]},
+  i=>{const k=i%5,t=(i/5)/(N/5);return[(t-.5)*22,(2-k)*2.4,Math.sin(t*12)*.6]},
+  i=>{const t=i/N,r=Math.exp(t*3)*.35,a=t*Math.PI*30;return[Math.cos(a)*r,Math.sin(a)*r,(t-.5)*6]},
+  i=>{const s=Math.cbrt(N)|0,x=i%s,y=(i/s|0)%s,z=i/(s*s)|0,f=Math.exp(-z/3);return[(x-s/2)*1.1*f,(y-s/2)*1.1*f,(z-s/2)*1.3]},
+  i=>{const l=i%65,r=(i/65|0)%2;return[(l-32)*.42,r?-1.6:1.6,((i*13)%7-3)*.25]},
+  i=>{const a=i/N*Math.PI*2,k=i%3;return[Math.cos(a)*(3+k*2),Math.sin(a)*(3+k*2),0]},
+  i=>{const k=i%5;return[(k-2)*4.5+(Math.random()-.5),(Math.random()-.5)*7,(Math.random()-.5)*2]},
+  i=>{const a=i/N*Math.PI*2*3,lv=(i%15)/15;return[Math.cos(a)*5,(lv-.5)*9,Math.sin(a)*5]},
+  i=>{const a=i/N*Math.PI*2,b=(i*7)%N/N*Math.PI;return[Math.cos(a)*Math.sin(b)*6,Math.cos(b)*4.5,Math.sin(a)*Math.sin(b)*6]},
+  i=>{const t=i/N;return[(t-.5)*26,Math.sin(t*12)*2.4,Math.cos(t*7)*2]},
+  i=>sph(i,6.5)
+ ];
+ const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.BufferAttribute(P,3));G.setAttribute('color',new THREE.BufferAttribute(C,3));
+ const pts=new THREE.Points(G,new THREE.PointsMaterial({size:.11,vertexColors:true,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));sc.add(pts);
+ const M=140,LP=new Float32Array(M*6),LG=new THREE.BufferGeometry();LG.setAttribute('position',new THREE.BufferAttribute(LP,3));
+ const lines=new THREE.LineSegments(LG,new THREE.LineBasicMaterial({color:0x6FA8FF,transparent:true,opacity:.14,blending:THREE.AdditiveBlending}));sc.add(lines);
+ const pairs=[...Array(M)].map(()=>[Math.random()*N|0,Math.random()*N|0]);
+ window.morph=k=>{const f=sh[k%sh.length],c=col[role[k]||'met'];for(let i=0;i<N;i++){const p=f(i);T[i*3]=p[0];T[i*3+1]=p[1];T[i*3+2]=p[2];
+   const cc=(i%5===0)?col.met:c;TC[i*3]=cc.r;TC[i*3+1]=cc.g;TC[i*3+2]=cc.b}lines.material.color.copy(c)};
+ let mx=0,my=0;addEventListener('pointermove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});
+ function rs(){R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}addEventListener('resize',rs);rs();
+ const still=matchMedia('(prefers-reduced-motion: reduce)').matches;morph(0);
+ (function loop(t){t*=.001;for(let i=0;i<N*3;i++){P[i]+=(T[i]-P[i])*.05;C[i]+=(TC[i]-C[i])*.04}G.attributes.position.needsUpdate=true;G.attributes.color.needsUpdate=true;
+  pairs.forEach(([a,b],j)=>{for(let q=0;q<3;q++){LP[j*6+q]=P[a*3+q];LP[j*6+3+q]=P[b*3+q]}});LG.attributes.position.needsUpdate=true;
+  if(!still){pts.rotation.y=t*.08+mx*.5;pts.rotation.x=Math.sin(t*.2)*.14+my*.3;lines.rotation.copy(pts.rotation)}
+  cam.position.x+=(mx*2.5-cam.position.x)*.03;cam.position.y+=(-my*1.6-cam.position.y)*.03;cam.lookAt(0,0,0);R.render(sc,cam);requestAnimationFrame(loop)})(0);
+})();
+const h=parseInt((location.hash||'').replace('#s',''));go(isNaN(h)?0:h-1);
+</script>
+
+</body></html>
