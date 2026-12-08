@@ -214,6 +214,18 @@ svg text{font-family:var(--mono);fill:var(--mute)}
 .hud button:focus-visible{outline:2px solid var(--ok)}
 .prog{flex:1;height:3px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden}
 .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--met),var(--ok));transition:width .8s}
+/* destaque do relatório final no slide 1 */
+a.relat{flex:none;display:flex;align-items:center;gap:1.1em;margin-top:.6em;max-width:46em;text-decoration:none;color:var(--ink);
+  border:1.5px solid rgba(62,224,166,.7);background:linear-gradient(120deg,rgba(62,224,166,.16),rgba(111,168,255,.08));
+  box-shadow:0 0 0 1px rgba(62,224,166,.15),0 10px 40px -12px rgba(62,224,166,.55);cursor:pointer;transition:transform .25s,box-shadow .25s}
+a.relat:hover{transform:translateY(-2px);box-shadow:0 0 0 1px rgba(62,224,166,.35),0 16px 50px -12px rgba(62,224,166,.75)}
+a.relat:focus-visible{outline:2px solid var(--ok);outline-offset:3px}
+a.relat .ic{flex:none;width:2.6em;height:3.2em;border-radius:5px;background:rgba(62,224,166,.18);border:1px solid rgba(62,224,166,.6);
+  display:grid;place-items:center;font-family:var(--mono);font-size:.78em;font-weight:700;color:var(--ok)}
+a.relat .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:.25em}
+a.relat .tx b{font-family:var(--display);font-size:1.25em}
+a.relat .tx span{font-size:.86em;color:#C3CDE3;line-height:1.4}
+a.relat .bt{flex:none;font-family:var(--mono);font-size:.82em;padding:.55em .9em;border-radius:8px;background:var(--ok);color:#06131f;font-weight:700;white-space:nowrap}
 @media (max-width:720px){.s{font-size:7.2px;padding:4%}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01s!important}}
 </style>
@@ -230,6 +242,15 @@ svg text{font-family:var(--mono);fill:var(--mute)}
   <div class="row" data-i="4" style="flex:none;gap:.6em;flex-wrap:wrap">
     <span class="chip">motivação: LLM em ambiente industrial, com a segurança como preocupação central</span><span class="chip">ideia: validar com SAT/UNSAT</span><span class="chip v">resultado: componente verificado com o ESBMC</span>
   </div>
+  <a class="card relat" data-i="5" href="relatorio/relatorio-final-pgene601.pdf" target="_blank" rel="noopener">
+    <span class="ic">PDF</span>
+    <span class="tx">
+      <span class="lbl k-ok">RELATÓRIO FINAL · 13 PÁGINAS</span>
+      <b>Do controlador neural ao LLM supervisor</b>
+      <span>cart-pole → IC3/PDR sobre Verilog → modelos Qwen e Nimble → tanque com escudo provado por k-indução · com verificação das evidências destes slides (Apêndice B)</span>
+    </span>
+    <span class="bt">Abrir relatório ↗</span>
+  </a>
 </section>
 
 <!-- 2 entregas -->

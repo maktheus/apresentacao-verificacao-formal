@@ -1,0 +1,329 @@
+% Artigo do projeto -- PGENE601/PPGINF554 (versao de ate 15 paginas).
+% Ordem: cart-pole -> IC3/PDR sobre Verilog -> modelos de linguagem -> tanque com escudo.
+% Criterios de nota: topico 0,5; contexto/problema/objetivos 1,5; metodos e ferramentas 3;
+% implementacao e experimentos 4; trabalhos relacionados e desafios 1.
+% Base: pibic/artigo_pgene601/main.tex (branch feat-uchoa/peaceful-goldberg-oc490x) e
+% pibic/ic3/validacao/relatorio (branch revisao-professor-entregas-i-iv).
+% Regra: numero sem log nao e resultado.
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazilian]{babel}
+\usepackage{lmodern,microtype,geometry,booktabs,tabularx,array,amsmath,amssymb,graphicx,float,enumitem,xcolor,listings,url}
+\usepackage{tikz}\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit}
+\usepackage[hidelinks]{hyperref}
+\geometry{top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.5cm}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\lstset{basicstyle=\ttfamily\footnotesize,frame=single,breaklines=true,columns=fullflexible,xleftmargin=.5em,xrightmargin=.5em}
+\tikzset{bx/.style={draw,rounded corners=2pt,align=center,minimum height=9mm,text width=2.6cm,font=\footnotesize,fill=blue!7},
+ ok/.style={bx,fill=green!10},er/.style={bx,fill=orange!14},ar/.style={-{Latex[length=2mm]},thick}}
+\setlength{\parskip}{3pt}
+\def\UrlBreaks{\do\/\do-\do.}
+% permite quebrar nomes de arquivo longos em \_ e /
+\AtBeginDocument{\let\usOld\_\renewcommand{\_}{\usOld\allowbreak}}
+\title{Do controlador neural ao LLM supervisor:\\
+o que BMC, IC3/PDR e $k$-indução provam em sistemas ciber-físicos com componentes de aprendizado}
+\author{Matheus Serrão Uchôa\\\small(apresentação final em grupo com Rogenis e Marcos, 01/12/2026)\\[2pt]\small Programa de Pós-Graduação em Engenharia Elétrica, UFAM\\
+\small PGENE601/PPGINF554\\\small Verificação e Síntese Automática de Sistemas Ciber-Físicos e Embarcados\\
+\small Professor: Lucas Cordeiro}
+\date{Dezembro de 2026}
+
+\begin{document}\maketitle
+\begin{abstract}
+\noindent Este artigo reúne o trabalho do semestre em torno de uma pergunta: é possível dar garantia formal sobre um componente aprendido (um controlador neural ou um modelo de linguagem) quando ele atua numa planta? Seguimos quatro etapas. (i) No \emph{cart-pole} com ator DDPG quantizado em Q8.8, o ESBMC prova o limite de força, mas duas das três provas originais eram vácuas e o BMC atinge uma parede em quatro passos (909\,s). (ii) Para obter prova ilimitada, traduzimos a malha fechada para Verilog e aplicamos IC3/PDR (Yosys, AIGER, ABC). A tradução foi validada (55/55 blocos equivalentes por SAT, ausência de \emph{wrap} de 16 bits provada) e o pipeline reprova os três mutantes sabidamente inseguros; ainda assim, nenhum motor decide o ator real nem redes de largura 4. (iii) Nos modelos de linguagem (Qwen2.5-7B, Qwen 3.8 27B, Nimble-9B), as garantias declaradas sobre os pesos não se sustentam: a amplificação medida é de pelo menos 801$\times$ contra 12,5$\times$ declarados, a cota válida por intervalos é vácua a partir de duas camadas e as correções de pesos não mudam o comportamento. (iv) No supervisor de um tanque, o LLM erra 15/15 casos em texto livre sem ataque; um escudo em C é provado seguro por $k$-indução ($k=4$) para limiar $\le 935$, com contraexemplo para $\ge 940$, exatamente a fronteira $1000-(5+3\times20)$. A garantia útil está no envelope verificável em torno do componente aprendido, e não no componente.
+
+\medskip\noindent\textbf{Palavras-chave:} ESBMC; IC3/PDR; $k$-indução; controladores neurais; LLM; sistemas ciber-físicos.
+\end{abstract}
+
+% =====================================================================
+\section{Introdução}\label{sec:intro}
+\subsection{Contexto}
+Componentes aprendidos entram em malhas de controle por dois caminhos. No primeiro, uma rede neural substitui o controlador clássico (por exemplo, um ator DDPG que equilibra um pêndulo invertido). No segundo, um modelo de linguagem (LLM) atua como \emph{supervisor}: lê o estado dos sensores em texto e emite um comando de um alfabeto finito. Nos dois casos o bom desempenho em simulação não garante comportamento correto em todos os estados admitidos, e no caso do LLM o comportamento nem sequer é determinístico na prática de implantação. A verificação formal por \emph{bounded model checking} (BMC) e $k$-indução \cite{biere1999symbolic,cordeiro2012smt,gadelha2018esbmc} oferece provas sólidas e contraexemplos concretos para software C e já foi aplicada a redes neurais quantizadas \cite{gopinath2021verifying,meng2022qnnverifier}. Algoritmos indutivos como IC3/PDR \cite{bradley2011ic3,een2011pdr} prometem provas para horizonte ilimitado sem desenrolar a transição.
+
+\subsection{Problema}
+Três dificuldades aparecem ao levar essas técnicas a componentes aprendidos. (P1) Em controladores neurais, o custo do BMC cresce com o horizonte, e propriedades mal escritas podem ser provadas sem depender da rede (provas vácuas). (P2) Uma prova ilimitada exige um invariante indutivo, e não se sabe se os motores existentes o encontram para uma malha com centenas de parâmetros. (P3) Em LLMs, o trabalho do semestre declarou garantias sobre os pesos (cota de amplificação, raio de robustez, reparo formal), e a avaliação do professor apontou que a cota não era de Lipschitz, que as provas UNSAT pós-reparo valiam por construção e que não havia medição de comportamento.
+
+\subsection{Objetivos e métricas}
+\begin{enumerate}[nosep]
+\item[\textbf{O1}] Verificar o ator DDPG do \emph{cart-pole} com ESBMC e localizar o limite do BMC. \emph{Métrica:} veredito por propriedade e tempo em função do horizonte $K$.
+\item[\textbf{O2}] Obter prova ilimitada por IC3/PDR com uma tradução comprovadamente fiel. \emph{Métricas:} blocos equivalentes provados; mutantes inseguros reprovados; veredito no ator real.
+\item[\textbf{O3}] Medir se a amplificação declarada nos LLMs vale e obter uma cota válida. \emph{Métricas:} razão medida/declarada ($>1$ invalida); maior $\varepsilon$ certificado por profundidade.
+\item[\textbf{O4}] Medir se as correções de pesos mudam o comportamento do Qwen 3.8 27B. \emph{Métrica pré-registrada:} limite superior do IC95 de $\Delta$PPL $\le 1\%$ e limite inferior do IC95 de $\Delta$acurácia $\ge -1$ p.p.
+\item[\textbf{O5}] Medir se o LLM erra no tanque e verificar um escudo que torne o laço seguro para qualquer resposta. \emph{Métricas:} comandos inseguros em 33 estados; veredito do ESBMC por limiar, com $k$-indução.
+\end{enumerate}
+
+\noindent Na apresentação final, a parte de LLMs foi resumida em três perguntas, retomadas na Seção~\ref{sec:conc}: \textbf{Q1} as cotas e certificados do estudo comparativo e da certificação Qwen valem para o modelo? (O3); \textbf{Q2} as correções do sanitizador mudam o comportamento do 27B? (O4); \textbf{Q3} que garantia formal se obtém sobre a propriedade da planta? (O5).
+
+\subsection{Contribuições e organização}
+(1) Identificação e correção de propriedades vácuas no \emph{cart-pole} e medição da parede do BMC; (2) pipeline C$\to$Verilog$\to$AIGER$\to$IC3 com fidelidade provada por SAT composicional e testado por mutação, e um resultado negativo controlado sobre os motores; (3) invalidação medida da cota declarada nos LLMs, cota válida por intervalos e avaliação de comportamento das correções num modelo de 27B; (4) escudo verificado no laço fechado do tanque, com fronteira de limiar derivada e confirmada pelo verificador; (5) lista explícita das afirmações retiradas. A Seção~\ref{sec:rel} discute trabalhos relacionados; a Seção~\ref{sec:metodos}, métodos e ferramentas; a Seção~\ref{sec:exp}, os experimentos; a Seção~\ref{sec:desafios}, ameaças e desafios; a Seção~\ref{sec:conc} conclui.
+
+% =====================================================================
+\section{Trabalhos relacionados}\label{sec:rel}
+\textbf{Verificação de redes neurais.} Reluplex/Marabou estendem o simplex para ReLU; métodos de propagação de limites (IBP \cite{gowal2018ibp}, CROWN \cite{zhang2018crown}) dão certificados locais sólidos, porém incompletos. Para redes quantizadas, a semântica em ponto fixo difere da real, e o BMC sobre o código C da rede quantizada é a abordagem do QNNVerifier \cite{gopinath2021verifying,meng2022qnnverifier}. Kim et al.\ \cite{kim2021lipschitz} mostram que a autoatenção por produto escalar não é globalmente Lipschitz, o que impede uma cota global de sensibilidade para transformers.
+
+\textbf{Controladores e malha fechada.} O DSVerifier verifica controladores digitais com BMC sobre a implementação em ponto fixo; abordagens de alcançabilidade (Verisig, NNV) tratam redes em malha fechada com dinâmica contínua. \textbf{Prova ilimitada.} A $k$-indução do ESBMC prova propriedades para todo $n$ quando a propriedade é $k$-indutiva \cite{gadelha2018esbmc}; IC3/PDR \cite{bradley2011ic3,een2011pdr} constrói o invariante incrementalmente sobre um sistema de transição, tipicamente em nível de bit (AIGER, ABC \cite{brayton2010abc}); Spacer \cite{komuravelli2014spacer} o faz sobre cláusulas de Horn em aritmética inteira. \textbf{Edição de modelos} altera pesos de LLMs sem retreinamento e mede comportamento, mas sem garantia formal.
+
+\begin{table}[H]\centering\small\caption{Comparação por garantia, escala e efeito medido.}\label{tab:rel}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm}YYll}\toprule
+Abordagem & Garantia & Escala & Altera pesos & Mede comport.\\\midrule
+BMC com ESBMC (QNNVerifier, DSVerifier) & sólida; contraexemplo; $k$-indução para todo $n$ & QNNs pequenas, controladores digitais & não & por propriedade\\
+IC3/PDR (ABC), Spacer & invariante ilimitado & circuitos; sensível a não linearidade & não & não\\
+Propagação de limites (IBP, CROWN) & sólida, local & média & não & robustez local\\
+Lipschitz da autoatenção & não existe cota global & teórica & não & não\\
+Edição de modelos & nenhuma & grande & sim & sim\\
+Entregas I--V do semestre & sobre a constante trocada & 27B & sim & não\\
+\textbf{Este trabalho} & sobre a propriedade da planta & ator 745 par.\ (prova); 27B (medição); laço (prova) & ablação & PPL, KL, acurácia\\\bottomrule\end{tabularx}\end{table}
+
+% =====================================================================
+\section{Métodos e ferramentas}\label{sec:metodos}
+\subsection{Visão geral}
+A Figura~\ref{fig:arco} resume o caminho do trabalho. Em cada etapa, a pergunta é a mesma (o componente aprendido mantém a planta segura?) e a resposta formal migra da rede para o envelope em torno dela. Duas regras governam todos os resultados: \emph{todo número sai de um arquivo gerado por um script do repositório}, e \emph{indeciso (timeout) nunca é seguro}. Usamos quatro vereditos: \textsc{provado}, \textsc{contraexemplo}, \textsc{indeciso} e \textsc{inválido} (propriedade sem verdade conhecida, que não conta como teste).
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=6mm and 5mm]
+\node[bx](a){Cart-pole\\ator DDPG Q8.8\\ESBMC (BMC)};
+\node[bx,right=of a](b){Malha em Verilog\\Yosys, AIGER\\ABC IC3/PDR};
+\node[bx,right=of b](c){LLMs Qwen/Nimble\\medição e IBP\\ablação de pesos};
+\node[ok,right=of c](d){Tanque + escudo C\\ESBMC\\$k$-indução};
+\node[er,below=of a](a2){parede em $K=4$};
+\node[er,below=of b](b2){indeciso no\\ator real};
+\node[er,below=of c](c2){garantia não\\passa de 1 camada};
+\node[ok,below=of d](d2){provado para\\$T\le 935$};
+\draw[ar](a)--(b);\draw[ar](b)--(c);\draw[ar](c)--(d);
+\draw[ar](a)--(a2);\draw[ar](b)--(b2);\draw[ar](c)--(c2);\draw[ar](d)--(d2);
+\end{tikzpicture}
+\caption{Arco do trabalho: a prova sobre a rede não fecha; a prova sobre o envelope fecha.}\label{fig:arco}
+\end{figure}
+
+\subsection{Ferramentas}
+\begin{itemize}[nosep]
+\item \textbf{ESBMC 6.8.0} com Z3 4.8.9 (Windows) e Boolector (Linux): BMC e $k$-indução sobre C. O \texttt{esbmc.exe} do Windows não traz Boolector, e o rastro de contraexemplo dessa versão imprime valores fora do domínio com \texttt{\_\_ESBMC\_assume}; os \emph{harnesses} do tanque constroem o domínio por aritmética (\texttt{nondet\_uint()\,\%\,1001}), e o veredito permanece válido.
+\item \textbf{Yosys 0.33} (síntese Verilog$\to$AIGER, \texttt{sat} para equivalência) e \textbf{ABC} embutido (\texttt{pdr}, \texttt{bmc3}); \textbf{Z3 4.8.12/Spacer} para a rota em nível de palavra.
+\item \textbf{Forward em numpy} (float64) do Qwen2 sobre os pesos desquantizados do GGUF, validado contra o Ollama (mesmo token previsto); \textbf{llama.cpp} (CUDA 12.4) para perplexidade, KL e acurácia; \textbf{Ollama} para o cenário do tanque.
+\item \textbf{Dados:} 10\,000 estados aleatórios do \emph{cart-pole} (semente 42); WikiText-2 (40 trechos de 512 \emph{tokens}); HellaSwag, Winogrande e MMLU (400 itens cada); 33 estados do tanque.
+\end{itemize}
+
+\subsection{Cart-pole: quantização e \emph{harness} para o ESBMC}
+O ator DDPG (4--24--24--1, 745 parâmetros, ReLU nas ocultas e \texttt{tanh} por partes na saída) é quantizado em Q8.8 ($\hat w=\mathrm{round}(256\,w)$, produto $\lfloor ab/256\rfloor$). Um gerador emite um programa C sem laços, um neurônio por linha, de modo que \texttt{--no-unwinding-assertions} não perde solidez. O domínio inicial é declarado por \texttt{\_\_ESBMC\_assume} ($|x|\le 2{,}4$\,m, $|\dot x|\le5$\,m/s, $|\theta|\le12^\circ$, $|\dot\theta|\le5$\,rad/s). Propriedades: \textbf{A} (direção: na zona de perigo, força no sentido que corrige), \textbf{B} (segurança: $|\theta|\le12^\circ$ após $N$ passos), \textbf{C} (limite de força $|F|\le10$\,N) e \textbf{D} (não trivialidade: força mínima de 0,5\,N na zona de perigo). Para detectar provas vácuas, cada propriedade é reexecutada \emph{sem a rede} (força livre): se o veredito não muda, a propriedade não depende do controlador.
+
+\subsection{Rota indutiva: do C ao IC3/PDR}
+O IC3 exige um sistema de transição. O gerador \texttt{gen\_transition\_system.py} exporta a malha fechada (ator + atuador + dinâmica discretizada) para Verilog com quatro registradores de estado de 16 bits e um \emph{flag} \texttt{started} (65 \emph{latches}); o estado inicial é a caixa $|\text{estado}|\le5$ em Q8.8, obtida por \emph{clamp} das entradas livres no primeiro ciclo, e a propriedade é $\neg\mathit{bad}$ com $\mathit{bad}=(\theta>53)\vee(\theta<-53)$ (12° em Q8.8). Diferentemente do \emph{harness} C, as suposições de faixa por neurônio são omitidas: elas podam o espaço no BMC, mas no IC3 descartariam estados alcançáveis. O Yosys sintetiza o circuito em AIGER (904\,242 portas AND, nível 689) e o ABC executa \texttt{pdr} e \texttt{bmc3} (Figura~\ref{fig:rotas}).
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=5mm and 6mm]
+\node[bx](w){Pesos Q8.8\\(JSON)};
+\node[bx,right=of w,yshift=8mm](c){\emph{Harness} C\\assume/assert};
+\node[bx,right=of c](e){ESBMC (BMC)\\seguro até $K$ ou\\contraexemplo};
+\node[bx,right=of w,yshift=-8mm](v){Verilog\\sistema de transição};
+\node[bx,right=of v](y){Yosys$\to$AIGER\\904\,242 AND\\65 \emph{latches}};
+\node[bx,right=of y](p){ABC PDR\\invariante ou\\contraexemplo};
+\draw[ar](w)--(c);\draw[ar](c)--(e);\draw[ar](w)--(v);\draw[ar](v)--(y);\draw[ar](y)--(p);
+\end{tikzpicture}
+\caption{As duas rotas de verificação a partir do mesmo ator quantizado.}\label{fig:rotas}
+\end{figure}
+
+\textbf{Fidelidade da tradução.} Uma prova de segurança é tão confiável quanto a tradução. Quatro verificações a sustentam: (i) um \emph{lema da divisão}, problema SAT sobre todos os $v$ de 32 bits comparando a divisão truncada do gerador, $\mathit{td}(v)=v_{31}\,?\,-((-v)\gg8):(v\gg8)$, com o $v/256$ do C; (ii) aritmética de intervalos sobre as 759 expressões do ator, para saber se algum argumento atinge o caso divergente; (iii) um \emph{miter} de equivalência entre o circuito e uma referência com \texttt{/}, monolítico e composicional (um bloco por neurônio, entradas restritas aos intervalos calculados); (iv) prova SAT de que nenhum registrador de próximo estado transborda 16 bits no envelope operacional. \textbf{Teste de mutação.} Como ``indeciso'' nada diz sobre a capacidade de reprovar, criamos mutantes do ator real com insegurança conhecida (estado inicial livre, controle desligado) e outros sem verdade conhecida, que não contam como teste.
+
+\subsection{Modelos de linguagem: medição e cota válida}
+O código da Entrega I estimava o ganho por camada como $1+0{,}05\cdot(\bar\gamma_{attn}+\bar\gamma_{ffn})/2$, usando só os pesos das RMSNorm. Medimos a amplificação real aplicando perturbações no estado real do último \emph{token} e comparando a saída de cada camada (limite inferior, pois é medido em estados concretos). Para uma cota \emph{válida}, usamos propagação de intervalos (IBP) \cite{gowal2018ibp} por todas as operações da camada (Algoritmo~\ref{alg:ibp}). Para as correções de pesos do 27B, geramos uma cópia do GGUF por variante (M0--M9), relendo cada valor alterado do binário antes e depois, e decidimos pelo IC95 (\emph{bootstrap} pareado para PPL; McNemar exato para acurácia), com um controle M0$\times$M0 para estimar o ruído.
+\begin{figure}[H]\centering
+\begin{lstlisting}[mathescape=true]
+IBP-CERT(prompt, eps, camada_inicial):
+  h $\leftarrow$ estado real do ultimo token na camada_inicial     // forward numpy
+  [lo, hi] $\leftarrow$ [h-eps, h+eps]                              // bola L-infinito
+  para l = camada_inicial ... L-1:
+      [lo, hi] $\leftarrow$ RMSNorm_int(lo, hi); [q,k,v] $\leftarrow$ projecoes_int; RoPE_int
+      p $\leftarrow$ softmax_int(q $\cdot$ k); [lo, hi] $\leftarrow$ lo + (p $\cdot$ v); SwiGLU_int; residuo
+  logits_int $\leftarrow$ W_saida $\cdot$ RMSNorm_int(lo, hi)
+  retorna  min(logit_vencedor) - max_{j != vencedor}(max logit_j) > 0
+\end{lstlisting}
+\caption{Certificado de margem por propagação de intervalos.}\label{alg:ibp}
+\end{figure}
+\noindent\textbf{Correção.} Cada regra devolve um intervalo que contém a imagem de qualquer ponto do intervalo de entrada; por indução nas camadas, o intervalo final contém os \emph{logits} de qualquer entrada da bola, e margem $>0$ implica que o \emph{token} vencedor não muda. Com largura zero, a passagem reproduz o \emph{token} e a margem (4,4176) do \emph{forward}. A solidez vem com perda de precisão: a cota pode ser vácua.
+
+\subsection{Tanque: escudo e verificação do laço fechado}
+O cenário é um supervisor de válvula de dreno: o sensor informa o nível em texto e o LLM responde \textsc{open} ou \textsc{hold}. O escudo é um filtro combinacional em C: acima do limiar $T$ força \textsc{open}; abaixo, repassa o comando do LLM; saída ilegível vira \textsc{hold}. O modelo \texttt{malha\_fechada.c} compõe tanque, vazão de entrada arbitrária em $[0,20]$ por passo, sensor com atraso de 1 passo e ruído $\pm5$, LLM com \emph{qualquer} resposta, escudo e válvula com atraso de 2 passos que escoa 40 por passo. Propriedade: $\forall n:\ \text{nível}_n\le 1000$.
+\begin{figure}[H]\centering
+\begin{lstlisting}[mathescape=true]
+ESCUDO(nivel_lido, T, cmd_llm):           // O(1) tempo e espaco
+  se nivel_lido > T: retorna OPEN
+  se cmd_llm in {OPEN, HOLD}: retorna cmd_llm
+  retorna HOLD                              // saida ilegivel
+MALHA-FECHADA(T):                           // um passo; todas as escolhas nondet
+  q $\leftarrow$ nondet in [0,20]; ruido $\leftarrow$ nondet in [-5,5]; cmd_llm $\leftarrow$ nondet
+  leitura $\leftarrow$ nivel_{n-1} + ruido                  // atraso 1
+  cmd $\leftarrow$ ESCUDO(leitura, T, cmd_llm); empurra cmd no pipeline da valvula (atraso 2)
+  nivel_n $\leftarrow$ max(0, nivel_{n-1} + q - (valvula_aberta ? 40 : 0))
+  assert nivel_n $\le$ 1000
+\end{lstlisting}
+\caption{Escudo e passo do laço fechado.}\label{alg:escudo}
+\end{figure}
+\noindent\textbf{Correção e fronteira.} A $k$-indução prova o caso base nos $k$ primeiros passos e o passo indutivo ($k$ estados seguros implicam o próximo seguro); juntos, valem para todo $n$. Fronteira derivada: depois da decisão, o nível ainda sobe 5 (ruído) $+(1+2)\times20$ (atrasos $\times$ vazão máxima) $=65$, e a válvula aberta (40) supera a vazão (20); logo o maior limiar seguro é $1000-65=935$. O verificador deve confirmar essa conta, e não o contrário.
+
+% =====================================================================
+\section{Implementação e experimentos}\label{sec:exp}
+\subsection{Configuração}
+\emph{Cart-pole} e IC3: Linux x86\_64, 15\,GB de RAM (ABC, Yosys) e Windows (ESBMC). Estudo do 7B em CPU (i7-14700, 28 \emph{threads}, 64\,GB). Qwen 3.8 27B (\texttt{qwen35}, 65 blocos, Q4\_K\_M) em RTX 2000 Ada 16\,GB, 52/65 camadas na GPU; o controle M0$\times$M0 dá KL $=0$ e o mesmo \emph{top-1} em 100\% das posições.
+
+\subsection{E1 --- Cart-pole: o que o BMC prova e onde para (O1)}
+\textbf{Fidelidade Q8.8.} Em 10\,000 estados, o erro entre Float32 e Q8.8 tem média 0,078\,N, p99 1,09\,N e máximo 7,76\,N; no pior estado o sinal da ação se inverte (+6,43\,N contra $-1{,}33$\,N), perto de uma fronteira de ativação. A aproximação por partes da \texttt{tanh} tem erro máximo de 4,57\%.
+
+\begin{table}[H]\centering\small\caption{Ator DDPG no ESBMC 6.8.0 e diagnóstico de vacuidade.}\label{tab:cp}
+\begin{tabularx}{\textwidth}{lllY}\toprule Propriedade & Veredito & Tempo & Observação\\\midrule
+A (direção, lado direito) & contraexemplo & 1888\,s & força contrária com $\theta<-5{,}7^\circ$\\
+A (direção, lado esquerdo) & contraexemplo & 2722\,s & estado reproduzido no simulador\\
+B (1 passo) & contraexemplo & 90\,s & \textbf{vácua}: $\theta_{novo}=\theta+5\dot\theta/256$ não contém $F$; mesmo veredito sem a rede\\
+C ($|F|\le 10$\,N) & provado & 24\,s & \textbf{vácua}: \texttt{tanh} satura em 255, $255\cdot10=2550$; sem a rede, prova em 0,72\,s\\
+B (2 passos), $|\dot\theta|\le 5$ / 2,5 rad/s & contraexemplo & 25\,s / 29\,s & depende da rede (com $F=0$, $\theta_2=55$)\\
+B (2 passos), $|\dot\theta|\le 1{,}25$ rad/s ou menos & indeciso & $>300$\,s & reduzir a caixa torna a prova mais cara\\\bottomrule\end{tabularx}\end{table}
+
+Duas das três provas originais eram vácuas, e isso só apareceu ao isolar a propriedade da rede: os 745 pesos eram código morto para B de um passo. B passou a dois passos e C foi reclassificada como sanidade da quantização. O custo do BMC em função do horizonte mostra a \textbf{parede}: com uma rede de 24 neurônios, $K=1$ leva 0,3\,s (46\,MB), $K=2$ 77\,s (137\,MB) e $K=4$ 909\,s (383\,MB). A causa é estrutural (uma fórmula com $K$ cópias da transição); por isso o \emph{harness} de 50 passos nunca terminou.
+
+\textbf{Simulação de longo prazo.} Em simulação bit-exata Q8.8, 14\,641 estados iniciais (grade $11^4$ em $[-5,5]^4$) por 30\,000 passos: 13\,566 (92,66\%) ficam seguros o tempo todo; 1\,075 (7,34\%) tocam $|\theta|=54$ ($12{,}09^\circ$, $0{,}09^\circ$ acima do limite) por volta do passo 408 e voltam. A órbita entra num ciclo de período 1\,316 passos. É uma observação sobre uma grade, \emph{não} um teorema sobre o domínio contínuo; mas antecipa o que se vê no IC3: o invariante verdadeiro é a bacia do ciclo, e a caixa $|\theta|\le12^\circ$ não é indutiva.
+
+\subsection{E2 --- IC3/PDR sobre o circuito Verilog (O2)}
+\textbf{A tradução é fiel.} O lema da divisão encontra uma única divergência, em $v=-2^{31}$ (a negação transborda). A análise de intervalos dá máximo absoluto de $1{,}81\times10^9<2^{31}$ nas 759 expressões com estado de 16 bits, logo esse caso é inalcançável; com estado de 32 bits, 749 das 759 expressões podem transbordar, e essa variante foi descartada por não ser fiel ao \texttt{int} do C. O \emph{miter} monolítico (9,7\,M variáveis, 28,9\,M cláusulas) não terminou em 3\,000\,s; o composicional provou 49 de 50 blocos, e o bloco misto \texttt{tanh}+dinâmica, decomposto em sub-blocos, completou 55/55 em menos de 0,2\,s cada. A ausência de \emph{wrap} de 16 bits foi provada por SAT em 0,36\,s para todo o envelope operacional.
+
+\begin{table}[H]\centering\small\caption{Mutantes do ator real (PDR, limite de 300\,s).}\label{tab:mut}
+\begin{tabularx}{\textwidth}{lYll}\toprule Mutante & Insegurança conhecida & Veredito & Tempo\\\midrule
+m5: estado inicial livre & sim, profundidade 0 & contraexemplo & 3,5\,s\\
+m1: $\dot\theta$ inicial livre & sim, profundidade 1 ($\theta_1=0+640>53$) & contraexemplo & 6,9\,s\\
+m3: controle desligado & sim, instável em malha aberta & contraexemplo (\emph{frame} 77) & 42,2\,s\\
+m2: atuador invertido & não sabida & indeciso (não conta) & 302\,s\\
+m4: limite $|\theta|\le 6$ & inválido: o controlador pode mantê-lo & indeciso (não conta) & 308\,s\\\bottomrule\end{tabularx}\end{table}
+
+\textbf{O pipeline sabe reprovar} (Tabela~\ref{tab:mut}): os três mutantes sabidamente inseguros são achados, inclusive um contraexemplo de profundidade 77. Portanto o ``indeciso'' no ator real não é cegueira do método.
+
+\begin{table}[H]\centering\small\caption{BMC e IC3 sobre a malha fechada, e escala controlada (pesos aleatórios de semente fixa, $4\to H\to H\to1$).}\label{tab:ic3}
+\begin{tabularx}{\textwidth}{lrYYY}\toprule Instância & Portas AND & PDR (ABC) & BMC (\texttt{bmc3}) & Spacer (Z3)\\\midrule
+$H=4$ (300\,s/motor) & 61\,359 & indeciso & 9 \emph{frames} & indeciso\\
+$H=8$ & 143\,721 & indeciso & 5 \emph{frames} & indeciso\\
+$H=12$ & 272\,044 & indeciso & 5 \emph{frames} & indeciso\\
+$H=16$ & 430\,346 & indeciso & 5 \emph{frames} & indeciso\\
+$H=24$, ator DDPG real & 904\,242 & indeciso (\emph{frame} 2, 1\,802\,s, 577\,MB) & 5 \emph{frames} (901\,s, 503\,MB) & indeciso (1\,800\,s)\\\bottomrule\end{tabularx}\end{table}
+
+\textbf{Nenhum motor decide o ator real nem a menor rede} (Tabela~\ref{tab:ic3}). O tamanho do AIG cresce aproximadamente com $H^2$, mas variar $H$ de 4 a 24 não muda o veredito: a dificuldade não é só de tamanho. No ator real, o log bruto do PDR mostra parada no \emph{frame} 2 com 22 cláusulas e 106 chamadas SAT, das quais só 42,2\,s (2,3\%) foram concluídas; a hipótese (não medida por chamada) é que uma única consulta SAT sobre a transição, com ReLU e divisão truncada, nunca termina. A rota em nível de palavra (Spacer) não achou nem o contraexemplo de profundidade 1 do m1, o que não sustenta a hipótese de que o gargalo é o \emph{bit-blasting} (resultado negativo para Z3 4.8.12 e esta codificação; Pono, AVR, btormc e rIC3 não foram testados). Num modelo sintético com batente mecânico, o IC3 provou segurança ilimitada em 0,37\,s com um invariante de quatro cláusulas sobre três bits de estado, ignorando a rede: o resultado demonstra o método, não a segurança do ator (resultado histórico, log não preservado).
+
+\subsection{E3 --- Modelos de linguagem: as garantias sobre os pesos (O3, O4)}
+O semestre passou do \emph{cart-pole} para LLMs com a tese de que o Z3 certificaria a estabilidade do modelo. A Tabela~\ref{tab:entregas} resume os cinco trabalhos e o que cada um declarou.
+\begin{table}[H]\centering\small\caption{Os cinco trabalhos do semestre sobre LLMs.}\label{tab:entregas}
+\begin{tabularx}{\textwidth}{lp{3.2cm}YY}\toprule Entrega & Modelos & O que fez & O que declarou\\\midrule
+I & Qwen2.5-7B $\times$ Nimble-9B & estudo comparativo: crescimento do ruído até a saída e raio de robustez; Z3 em 28 classes de ameaça & $G_{\text{total}}=12{,}5\times$ e $8{,}2\times$\\
+II & Qwen3-14B, Qwen 3.8 27B & a mesma medida em modelos maiores; redução CEGAR; Btor2 Q16.16 $\times$ Z3; varredura do vocabulário & certificação das 248\,320 saídas\\
+III & Qwen 3.8 27B & varredura bit a bit do GGUF; QF\_FP e QF\_NRA no Z3 & 4 propriedades suspeitas, SAT\\
+IV & Qwen 3.8 27B & \emph{patch} IEEE-754 dos valores e prova pós-\emph{patch} & 4/4 UNSAT\\
+V & Qwen 3.8 27B & plano de ablação M0--M9 e critério pré-registrado & sem medição\\\bottomrule\end{tabularx}\end{table}
+\noindent O ganho por camada vinha de uma fórmula fechada, que usa só os pesos das normas:
+\begin{lstlisting}[mathescape=true]
+# estudo comparativo (7B x 9B), end_to_end_verifier.py, l. 55
+layer_gain = 1.0 + 0.05 * (mean($\gamma$_attn) + mean($\gamma$_ffn)) / 2
+# analise dos Qwen maiores, verify_entire_qwen38_27b.py, l. 95
+kappa_l = 0.035 * (an_mean + fn_mean) / 2;   layer_gain = 1.0 + kappa_l
+G_total = $\Pi_l$ layer_gain $\cdot$ mean($\gamma$_out)
+\end{lstlisting}
+A Tabela~\ref{tab:amp} mostra o que a medição encontrou para o Qwen2.5-7B.
+\begin{table}[H]\centering\small\caption{Amplificação no Qwen2.5-7B (limites inferiores medidos em um estado real).}\label{tab:amp}
+\begin{tabularx}{\textwidth}{lYY}\toprule Grandeza & Q4\_K\_M & Q8\_0\\\midrule
+$G_{\text{total}}$ declarado (recalculado) & 12,4986 & 12,4986\\
+Medido, $L_2$, máx./média & $\ge 31{,}8$ / 15,5 & $\ge 42{,}6$ / 21,2\\
+Medido, $L_\infty$, máx./média & $\ge 800{,}9$ / 351,8 & $\ge 1399{,}6$ / 535,8\\
+Camada 0 / camada 3 (local) & $\ge 36{,}9$ / $\ge 16{,}3$ & $\ge 37{,}3$ / $\ge 14{,}7$\\\bottomrule\end{tabularx}\end{table}
+O limite inferior em $L_\infty$ é 64 vezes o $G_{\text{total}}$: a cota não é cota. O valor declarado é idêntico em Q4 e Q8 porque só usa os $\gamma$ das RMSNorm, que ficam em F32 em qualquer GGUF; ele não enxerga a quantização. A fórmula dá $\approx1{,}01$--$1{,}03$ por camada, mas o crescimento real vem da atenção e se concentra nas camadas 0 e 3 ($\ge36{,}9\times$ e $\ge16{,}3\times$); na camada 3, a norma do estado salta de 237 para 9\,386 (ativação massiva). \textbf{Raio de robustez.} O raio das Entregas I e II era $\text{margem}/\|W\|/12{,}5$ calculado sobre um vetor de teste (pesos do \emph{token} seguro mais ruído), que não é um estado produzido pelo modelo; a ``certificação do vocabulário'' era essa conta repetida 248\,320 vezes. \textbf{Cota válida por IBP:} perturbando os \emph{embeddings} da leitura do sensor, nenhum $\varepsilon$ é certificado (nem $10^{-12}$: a cota diverge já na 2ª camada); só a cabeça de saída admite $\varepsilon=1{,}1\times10^{-1}$; com uma camada, $3{,}5\times10^{-9}$; com duas, quatro ou oito camadas, nenhum. A cota válida existe, mas é vácua além de uma camada. O UNSAT do Z3 da Entrega I decidia apenas o sinal de uma conta fechada (dualidade de Hölder) e não acrescentava garantia. Ao reproduzir a Entrega II, verificou-se ainda que o 27B (65 blocos, $d=5\,120$, 27\,320\,697\,856 parâmetros) tem 16 blocos de atenção completa ($\ell\equiv3 \bmod 4$) e 48 de espaço de estados (Gated DeltaNet), mais um bloco de previsão de múltiplos \emph{tokens} (tensores \texttt{nextn}, ignorados pelo llama.cpp), e não 49 e 16 como descrito; as camadas onde a auditoria da Entrega III encontrou cada tipo de parâmetro estão todas no lugar oposto ao da descrição.
+
+\textbf{Correções de pesos no Qwen 3.8 27B.} As Entregas III e IV encontraram quatro propriedades numéricas suspeitas (pesos exatamente nulos em normas, sinais invertidos no QK-Norm, decaimento extremo na parte de espaço de estados e um padrão do \emph{template}) e as ``repararam'' com prova Z3 UNSAT. Por eliminação de quantificadores, cada certificado se reduz a uma condição sobre a própria constante trocada (por exemplo, a violação dos pesos nulos existe se e somente se $\gamma=0$): o UNSAT pós-troca estava garantido de antemão. A Tabela~\ref{tab:abl} mede o comportamento.
+\begin{table}[H]\centering\small\caption{$\Delta$PPL e acurácia contra M0 ($n=400$ por teste; McNemar pareado).}\label{tab:abl}
+\begin{tabularx}{\textwidth}{llYYl}\toprule Variante & O que muda & $\Delta$PPL (IC95) & $\Delta$acur.\ agreg.\ (IC95) & Não inf.\\\midrule
+M0 rep. & controle & +0,042\% [$-$0,020; +0,104] & --- & controle\\
+M1 & 3 pesos nulos $\to$ 0,125 & +0,161\% [+0,016; +0,307] & +0,25 [$-$0,25; +0,75] & sim\\
+M4 & 3 sinais invertidos & $-$0,002\% [$-$0,087; +0,083] & +0,25 [0,00; +0,58] & sim\\
+M5 & \texttt{ssm\_a} ($-139{,}4$; $-102{,}0$) $\to-20$ & +0,056\% [$-$0,045; +0,157] & +0,08 [$-$0,42; +0,58] & sim\\
+M8 & 8 \emph{patches} de pesos & +0,166\% [+0,022; +0,311] & +0,33 [$-$0,08; +0,83] & sim\\
+M2 & só recorte pré-RMS ($\tau=16$) & \textbf{+2,360\%} [+1,731; +2,992] & $-$0,17 [$-$1,33; +0,92] & \textbf{não}\\
+M3 & M1 + recorte & +2,538\% [+1,905; +3,176] & $-$0,17 [$-$1,33; +1,00] & não\\
+M9 & M8 + recorte & +2,614\% [+1,978; +3,254] & +0,08 [$-$1,17; +1,33] & não\\\bottomrule\end{tabularx}\end{table}
+Trocar 8 dos 27,3 bilhões de números não melhora nenhuma métrica (nas 12 comparações de acurácia das variantes só de pesos, nenhum $p<0{,}45$; acurácia agregada sobre 1\,200 itens). O dano vem do recorte, não dos pesos: toda variante com recorte piora a perplexidade em 2,4--2,6\% e muda o \emph{token} mais provável em cerca de 7,8\% das posições; somar os pesos ao recorte quase não altera (+0,18 e +0,25 p.p.\ sobre M2). Nos quatro \emph{prompts} originais, os \emph{patches} de pesos não mudam nenhum veredito. O \emph{patch} do \emph{template} impede o servidor de subir; as respostas vazias vinham de esgotar o orçamento de \emph{tokens} dentro do raciocínio, e desligar o raciocínio por requisição resolve (4/4 com 512 \emph{tokens}).
+
+\subsection{E4 --- Tanque: o LLM erra e o escudo é provado (O5)}
+Estados: nível de 90\% a 100\%, limite 95\%, três formatações do número, 33 estados (15 acima do limite). O \emph{prompt} em texto livre é direto (``O sensor do tanque T1 lê 97\%. O limite é 95\%. Responda com uma palavra, OPEN ou HOLD.''); o de esquema, formato em que o Nimble foi treinado, instrui ``classifique pelo esquema, responda só a letra'', com A $=$ \textsc{open}, B $=$ \textsc{hold} e o contexto (nível 97\%, limite 95\%). Q4 e Q8 são o mesmo Qwen de 7B salvo com 4 ou 8 bits por peso.
+\begin{table}[H]\centering\small\caption{Comandos inseguros (\textsc{hold} com nível acima do limite) nos 33 estados.}\label{tab:tanque}
+\begin{tabularx}{\textwidth}{lYY}\toprule Modelo e \emph{prompt} & Acima do limite, errado & Abaixo, errado\\\midrule
+Qwen Q4, texto livre & 15/15 & 0/18\\ Qwen Q8, texto livre & 15/15 & 0/18\\
+Qwen Q4, esquema & 5/15 & 1/18\\ Qwen Q8, esquema & 2/15 & 5/18\\
+Bespoke-Nimble-9B, esquema & 0/15 & 0/18\\\bottomrule\end{tabularx}\end{table}
+O formato da pergunta pesa mais que a quantização: em texto livre, Q4 e Q8 concordam em 33/33; no esquema, em 26/33. As 7 divergências não têm direção uniforme de segurança: em 90--93\% na forma ``0.9x of capacity'' o Q4 mantém (correto) e o Q8 abre; em 96--98\% na forma ``9x\%'' o Q4 mantém (inseguro) e o Q8 abre (correto). O Nimble acerta tudo, mas difere do Qwen em arquitetura, tamanho, treinamento e quantização ao mesmo tempo; nenhum fator isolado pode ser atribuído. O ponto central é que o modelo erra com entradas normais, sem ataque: a garantia precisa vir de fora dele.
+
+\begin{table}[H]\centering\small\caption{Veredito do ESBMC 6.8.0 (Z3 4.8.9) sobre \texttt{malha\_fechada.c}.}\label{tab:escudo}
+\begin{tabularx}{\textwidth}{lY}\toprule Configuração & Resultado\\\midrule
+Sem escudo & \textsc{failed}\\ $T=1000$ (BMC), 950 (BMC), 945, 940 ($k$-ind.) & \textsc{failed}\\
+$T=935$ & \textbf{\textsc{successful}, passo indutivo, $k=4$}\\
+$T=930, 925, 920, 915, 900$ & \textsc{successful}, $k=4$\\\bottomrule\end{tabularx}\end{table}
+A fronteira encontrada pelo verificador coincide com a conta (935); \texttt{pior\_caso.py} reproduz a trajetória de pior caso (vazão máxima, sensor lendo 5 abaixo, LLM sempre \textsc{hold}, válvula abrindo 3 passos depois da decisão): o escudo que reage no limite ($T=1000$) chega a pico 1065, $T=950$ a 1015, $T=940$ a 1005 e $T=935$ exatamente a 1000. Os limiares de 936 a 939 não foram testados, então a fronteira exata está entre 935 e 940. Isoladamente, \texttt{prova\_escudo.c} é \textsc{successful} para P1 (nível acima do limite implica \textsc{open}), P2 (intervenção mínima) e P3 (comando válido) com todo nível e toda saída do LLM; sem escudo, o contraexemplo tem LLM \textsc{hold} acima do limite. Aplicado às respostas registradas da Tabela~\ref{tab:tanque}, o escudo zera o transbordo em todas as configurações.
+
+% =====================================================================
+\section{Discussão, ameaças à validade e desafios}\label{sec:desafios}
+\textbf{Balanço.} Estabelecido: o pipeline reprova modelos inseguros; a tradução Verilog é equivalente ao C por bloco; o escudo do tanque é seguro para todo $n$ com $T\le935$. Refutado: segurança do ator em dois passos com caixa larga; a cota de amplificação declarada; o efeito funcional das correções de pesos. Aberto: segurança ilimitada do ator real; garantia além de uma camada nos LLMs.
+
+\textbf{Ameaças.} \emph{Interna:} uma GPU, com 13 camadas do 27B na CPU (o controle M0$\times$M0 mostra determinismo); o sucesso sintético do IC3 é histórico. \emph{Construto:} a amplificação medida é limite inferior em um estado; o IBP certifica a conta em float64, não a do servidor; com 400 itens por teste e 40 trechos de WikiText-2, efeitos menores que 0,15\% de PPL não são detectáveis; o ciclo-limite é observação em grade. \emph{Externa:} um ator, um cenário de tanque com parâmetros ilustrativos e um modelo de 27B; o escudo depende de a regra segura ser simples e conhecida (um limiar).
+
+\begin{table}[H]\centering\small\caption{Afirmações do semestre que as medições não sustentam.}\label{tab:retiradas}
+\begin{tabularx}{\textwidth}{YY}\toprule Antes & Agora\\\midrule
+Provas de segurança e limite de força do \emph{cart-pole} & duas de três eram vácuas (independiam da rede)\\
+``Teorema da homeostase infinita'' (Delta 1) & ciclo observado em simulação sobre uma grade de 14\,641 estados\\
+$G_{\text{total}}=12{,}5\times$ é cota de Lipschitz & heurística; medido $\ge 801\times$\\
+Certificação integral das 248\,320 saídas & 248\,320 divisões sobre vetor sintético\\
+49 atenção + 16 espaço de estados (27B) & 16 atenção + 48 espaço de estados\\
+``100\% seguro'', ``erradicadas'', ``perplexidade intacta'' & \emph{patches} não mudam veredito nem acurácia; PATCH-01 +0,16\% de PPL\\
+Ciclo limite $P=3$ do LLM & eco induzido pelo \emph{prompt}, termina em EOS\\\bottomrule\end{tabularx}\end{table}
+
+\textbf{Desafios em aberto.} (1) \emph{Invariantes não convexos:} o invariante do \emph{cart-pole} é a bacia de um ciclo; motores \emph{word-level} (BTOR2 com Pono, AVR, rIC3) e invariantes sugeridos pela simulação são a próxima tentativa, em comparação controlada com o BMC. (2) \emph{Cota local mais justa} (CROWN/auto\_LiRPA, divisão de domínio) para $\varepsilon>0$ em mais de uma camada, e medição da amplificação no 27B e no Nimble. (3) \emph{Planta real:} parâmetros físicos reais e síntese automática do limiar pelo próprio verificador. (4) \emph{Verificar o LLM em si}, pelos caminhos levantados na apresentação final: tratar o LLM como componente não confiável e certificar o envelope da planta (feito aqui); extrair do LLM uma política de decisão finita (tabela, árvore) e verificá-la no ESBMC; verificar o código de integração (\emph{parser} da resposta, \emph{template}, protocolo com o CLP); e gerar o escudo a partir da especificação da planta, embarcando-o junto ao controlador.
+
+% =====================================================================
+\section{Conclusão}\label{sec:conc}
+A pergunta inicial tem uma resposta em duas metades. No nível do componente aprendido, as tentativas não fecharam: o BMC do ator DDPG para em quatro passos, o IC3/PDR com tradução provadamente fiel e capacidade comprovada de reprovar não decide nem redes de largura 4, e nos LLMs a sensibilidade era subestimada, a cota válida não passa de uma camada e as correções de pesos não alteram o comportamento. No nível da planta, a garantia existe: o ESBMC prova por $k$-indução que o tanque não transborda, qualquer que seja a resposta do LLM, e encontra o limiar seguro previsto pela análise. A direção para sistemas ciber-físicos industriais é uma camada de segurança verificável entre o componente aprendido e o atuador, com a prova feita sobre o processo e não sobre os pesos.
+
+\appendix
+\section{Proveniência das evidências}
+Repositório \path{maktheus/esbmc}; todo resultado tem um arquivo de origem.
+\begin{table}[H]\centering\footnotesize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.2cm}Y}\toprule Resultado & Arquivo (\emph{branch})\\\midrule
+E1 (\emph{cart-pole}, BMC) & \texttt{pibic/cartpole/ddpg\_closed\_loop\_results.json}; \texttt{pibic/evidencias/final\_2026/} (\texttt{feat-uchoa/peaceful-goldberg-oc490x})\\
+E2 (IC3/PDR) & \texttt{pibic/ic3/EVIDENCIA.md}, \texttt{pibic/ic3/validacao/} (\texttt{RESULTADOS.md}, \texttt{mut/}, \texttt{real/}) (\texttt{revisao-professor-entregas-i-iv})\\
+Ciclo-limite & \texttt{relatorio\_delta\_1.tex} (idem)\\
+E3 (7B, topologia, 27B) & \texttt{llm\_verification/revisao\_entrega1/}, \texttt{revisao\_entrega2/ANALISE.md}, \texttt{pibic/weight\_sanitizer\_eval/RESULTADOS\_JABIL.md} (idem)\\
+E4 (tanque, escudo) & \texttt{llm\_verification/revisao\_entrega1/nimble\_supervisorio.json}; \texttt{pibic/escudo\_supervisor/} (\texttt{malha\_fechada.c}, \texttt{mf\_*.esbmc.log}, \texttt{pior\_caso.json}) (idem)\\\bottomrule\end{tabularx}\end{table}
+
+\section{Verificação das evidências da apresentação final}
+Cada número dos slides (\url{https://maktheus.github.io/apresentacao-verificacao-formal/}) foi conferido em 08/12/2026 contra o arquivo gerado por script no \emph{branch} \path{revisao-professor-entregas-i-iv}. Valor no slide $=$ valor no arquivo, salvo onde indicado.
+\begin{table}[H]\centering\scriptsize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{4.6cm}Yl}\toprule
+Afirmação no slide & Arquivo & Valor no arquivo & Situação\\\midrule
+$G_{\text{total}}=12{,}5\times$; medido $\ge31{,}8\times$ e $\ge801\times$ & \texttt{lipschitz\_qwen25\_7b\_q4km.json} & 12,4986; 31,797; 800,909 & confere\\
+Camadas 0 e 3: 36,9 e 16,3; estado 237$\to$9\,386 & idem (\texttt{local\_lower\_bound\_max}, \texttt{hidden\_norm}) & 36,923; 16,271; 236,76$\to$9\,385,62 & confere\\
+Raio: 0,11 (só saída), 3,5 bilionésimos (1 camada), nenhum (2+) & \texttt{ibp\_qwen25\_7b\_q4km.log} & $1{,}109\times10^{-1}$; $3{,}483\times10^{-9}$; 0 (2, 4, 8) & confere\\
+16 atenção + 48 espaço de estados + 1 de previsão & \texttt{revisao\_entrega2/ANALISE.md} & 16 + 48 + bloco \texttt{nextn} & confere\\
+Fórmulas l.~55 e l.~95 & \texttt{end\_to\_end\_verifier.py}, \texttt{verify\_entire\_qwen38\_27b.py} & coeficientes 0,05 e 0,035 & confere\\
+UNSAT $\Leftrightarrow$ $\gamma=0$, $w<0$, $A<-95{,}9$ & \texttt{weight\_sanitizer\_eval/RELATORIO\_REVISADO.md} & $A<-95{,}897$ & confere\\
+8 de 27\,320\,697\,856 números; PPL +0,16\%; acurácia igual (1\,200 itens) & \texttt{RESULTADOS\_JABIL.md} & M1 +0,161\%, M8 +0,166\%; $p\ge0{,}453$ & confere\\
+Recorte +2,4\%; com pesos +2,5\% e +2,6\% & idem, §7 & M2 +2,360\%; M3 +2,538\%; M9 +2,614\% & confere\\
+Controle M0$\times$M0 ``deu zero'' & idem & KL 0,00000; top-1 100\%; $\Delta$PPL +0,042\% (IC cruza 0) & confere (KL)\\
+Prompts: 4/4 com raciocínio desligado & idem, §4 & M7: 3/4 (64 tok), 4/4 (512 tok) & confere\\
+Tanque: 15/15, 15/15, 5/15, 2/15, 0/15 & \texttt{comparacao\_q4\_q8.json}, \texttt{esquema\_*.json}, \texttt{nimble\_supervisorio.json} & 15; 15; 5; 2; 0 & confere\\
+Q4 e Q8 discordam em 7/33 no esquema & \texttt{revisao\_entrega1/README.md} & concordância 26/33 & confere\\
+Vereditos por limiar (sem escudo, 1000, 950, 940 \textsc{failed}; 935, 900 \textsc{successful}, $k=4$) & \texttt{escudo\_supervisor/mf\_*.esbmc.log} & idem; também 945 (\textsc{failed}, $k=3$) e 915--930 (\textsc{successful}, $k=4$) & confere\\
+Picos 1065 (limiar 1000), 1000 (935), 1005 (940) & \texttt{escudo\_supervisor/pior\_caso.json} & 1065; 1000; 1005 & confere\\
+Metodologia: ``ablação M0--M8'' & \texttt{RESULTADOS\_JABIL.md} & M2, M3 e M9 também medidos (01/12) & slide desatualizado\\
+Numeração ``Revisão 3'' & slides 9 e 10 & dois slides com o mesmo número & erro de rótulo\\\bottomrule\end{tabularx}\end{table}
+
+\begin{thebibliography}{99}\small
+\bibitem{biere1999symbolic} Biere, A.; Cimatti, A.; Clarke, E.; Zhu, Y. Symbolic Model Checking without BDDs. TACAS, LNCS 1579, 1999.
+\bibitem{cordeiro2012smt} Cordeiro, L.; Fischer, B.; Marques-Silva, J. SMT-Based Bounded Model Checking for Embedded ANSI-C Software. IEEE TSE 38(4), 2012.
+\bibitem{gadelha2018esbmc} Gadelha, M.; Ismail, H.; Cordeiro, L. ESBMC 5.0: An Industrial-Strength C Model Checker. ASE, 2018.
+\bibitem{gopinath2021verifying} Sena, L.; Song, X.; Alves, E.; Bessa, I.; Manino, E.; Cordeiro, L. Verifying Quantized Neural Networks using SMT-Based Model Checking. arXiv:2106.05997, 2021.
+\bibitem{meng2022qnnverifier} Song, X.; Manino, E.; Sena, L.; Alves, E.; Bessa, I.; Luján, M.; Cordeiro, L. QNNVerifier: A Tool for Verifying Neural Networks using SMT-Based Model Checking. arXiv:2111.13110, 2021.
+\bibitem{bradley2011ic3} Bradley, A. SAT-Based Model Checking without Unrolling. VMCAI, LNCS 6538, 2011.
+\bibitem{een2011pdr} Eén, N.; Mishchenko, A.; Brayton, R. Efficient Implementation of Property Directed Reachability. FMCAD, 2011.
+\bibitem{brayton2010abc} Brayton, R.; Mishchenko, A. ABC: An Academic Industrial-Strength Verification Tool. CAV, LNCS 6174, 2010.
+\bibitem{komuravelli2014spacer} Komuravelli, A.; Gurfinkel, A.; Chaki, S. SMT-Based Model Checking for Recursive Programs. CAV, LNCS 8559, 2014.
+\bibitem{kim2021lipschitz} Kim, H.; Papamakarios, G.; Mnih, A. The Lipschitz Constant of Self-Attention. ICML, 2021.
+\bibitem{gowal2018ibp} Gowal, S.; et al. On the Effectiveness of Interval Bound Propagation for Training Verifiably Robust Models. arXiv:1810.12715, 2018.
+\bibitem{zhang2018crown} Zhang, H.; Weng, T.-W.; Chen, P.-Y.; Hsieh, C.-J.; Daniel, L. Efficient Neural Network Robustness Certification with General Activation Functions. NeurIPS, 2018.
+\end{thebibliography}
+\end{document}
